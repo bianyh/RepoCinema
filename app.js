@@ -1,214 +1,808 @@
-const $ = (id) => document.getElementById(id),
-  say = (s) => ($("notice").textContent = s),
-  esc = (s) =>
-    String(s ?? "").replace(/[&<>"']/g, (x) => "&#" + x.charCodeAt(0) + ";");
-function save(blob, name) {
-  let a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
-}
-
-async function github(path) {
-  let r = await fetch("https://api.github.com/" + path);
-  if (!r.ok)
-    throw Error(
-      r.status === 404
-        ? "No public results found"
-        : r.status === 403
-          ? "GitHub access limited. Try again later."
-          : "GitHub returned " + r.status,
-    );
-  return r.json();
-}
-
-let canvas = $("film"),
-  c = canvas.getContext("2d"),
-  repo = "nova / orbit",
-  data = Array.from({ length: 72 }, (_, i) => ({
-    author: ["Kai", "Juno", "Alex", "Mei", "Zoe", "Raul", "Ash"][
-      ((i * i) % 5) + (i % 3)
-    ],
-    date: new Date(Date.UTC(2025, 0, i * 4 + 1)).toISOString().slice(0, 10),
-    msg: [
-      "First light",
-      "Refine the orbit controls",
-      "Fix a race in the renderer",
-      "Add star catalog search",
-      "Tune the launch sequence",
-      "Ship the new sky map",
-    ][i % 6],
-  })),
-  t = 0.68,
+const H = CinemaHistory,
+  canvas = $("film");
+const sceneNames = {
+  orbit: t("Orbit", "轨道"),
+  files: t("File map", "文件星图"),
+  city: t("City", "城市"),
+  director: t("Auto cut", "自动剪辑"),
+};
+const paletteNames = {
+  ember: t("Ember", "琥珀"),
+  abyss: t("Abyss", "深海"),
+  orchid: t("Orchid", "兰花"),
+  silver: t("Silver", "银幕"),
+};
+let data,
+  movie,
+  origin = "",
+  layout = "orbit",
+  theme = "ember",
+  cards = [],
+  time = 0.64,
+  index = -1,
+  seconds = 20,
   running = false,
-  rec,
-  start,
-  frameId;
-function draw() {
-  let n = Math.min(data.length - 1, Math.floor(t * data.length)),
-    e = data[n],
-    authors = [...new Set(data.slice(0, n + 1).map((d) => d.author))];
-  c.fillStyle = "#0c0b10";
-  c.fillRect(0, 0, 1440, 810);
-  let g = c.createRadialGradient(930, 390, 0, 930, 390, 620);
-  g.addColorStop(0, "#974122");
-  g.addColorStop(0.5, "#321c23");
-  g.addColorStop(1, "#0c0b10");
-  c.fillStyle = g;
-  c.fillRect(0, 0, 1440, 810);
-  function dot(x, y, r, col) {
-    c.beginPath();
-    c.arc(x, y, r, 0, 7);
-    c.fillStyle = col;
-    c.fill();
-  }
-  for (let i = 1; i < 600; i++)
-    dot((i * 293) % 1440, (i * i * 37) % 810, 1 + (i % 3) * 0.28, "#fff7df66");
-  c.save();
-  c.translate(930, 390);
-  c.rotate(-0.4);
-  for (let k = 1; k < 9; k++) {
-    c.beginPath();
-    c.ellipse(0, 0, k * 57, k * 34, 0, 0, 7);
-    c.strokeStyle = "#ffa67445";
-    c.stroke();
-  }
-  let pts = [];
-  for (let i = 0; i <= n; i++) {
-    let a = authors.indexOf(data[i].author),
-      angle = i * 2.4 + t * 2,
-      r = 57 * (1 + (a % 8)),
-      x = Math.cos(angle) * r,
-      y = Math.sin(angle) * r * 0.596;
-    let col = ["#ffbf72", "#fff1c9", "#fa7656", "#d5b6ff", "#75e0e6"][a % 5];
-    if (pts[a]) {
-      c.beginPath();
-      c.moveTo(...pts[a]);
-      c.lineTo(x, y);
-      c.strokeStyle = col + "55";
-      c.stroke();
-    }
-    pts[a] = [x, y];
-    c.shadowColor = col;
-    c.shadowBlur = 18;
-    dot(x, y, i === n ? 15 : 5 + (i % 4), col);
-  }
-  c.shadowBlur = 60;
-  c.shadowColor = "#ff9534";
-  dot(0, 0, 35, "#ffebba");
-  c.restore();
-  function label(s, x, y, font, col = "#fff3df", w = 1280) {
-    c.fillStyle = col;
-    c.font = font;
-    c.fillText(s, x, y, w);
-  }
-  label(
-    "R E P O C I N E M A    /    " + repo,
-    60,
-    72,
-    "24px monospace",
-    "#ffc27b",
-  );
-  label(e.date, 60, 285, "30px monospace", "#ffa76a");
-  label(String(n + 1).padStart(3, "0"), 48, 452, "bold 180px sans-serif");
-  label(
-    "COMMITS    /    " + authors.length + " AUTHORS",
-    65,
-    510,
-    "24px monospace",
-  );
-  label(e.author, 62, 661, "26px monospace", "#ffa76a");
-  label(e.msg, 60, 727, "bold 44px sans-serif");
-  c.fillStyle = "#ffa76a";
-  c.fillRect(0, 801, 1440 * t, 9);
-  $("seek").value = t * 1000;
-  $("clock").textContent = (20 * t).toFixed(1) + " / 20s";
+  frameId = 0,
+  initialTime = 0,
+  start = 0;
+let recording = null,
+  controller = null,
+  loadedLimit = 100,
+  voice = false,
+  currentCue = -1,
+  selectedFilters = {};
+const portrait = () => $("ratio").value === "portrait";
+const anonymous = () => $("anon").checked;
+function demo() {
+  const paths = [
+    "src",
+    "assets",
+    "tests",
+    "engine",
+    "docs",
+    "site",
+    "packages",
+    "tools",
+  ];
+  const people = [
+    "Mira",
+    "Leo",
+    "Nova",
+    "Noor",
+    "Jules",
+    "Kai",
+    "Iris",
+    "Joy",
+    "Sora",
+    "Ravi",
+    "Eli",
+    "Ana",
+    "Finn",
+  ];
+  const messages = [
+    "Launch the first orbit",
+    "Introduce a star catalog",
+    "Light the path between planets",
+    "Add a sky map",
+    "Sketch a new control deck",
+    "Reduce motion in deep space",
+    "Add keyboard navigation",
+    "Render smaller constellations",
+    "Fix the telescope lens",
+    "Save each observation",
+    "Publish the field guide",
+    "Ship a moonlight theme",
+  ];
+  const commits = Array.from({ length: 168 }, (_, j) => ({
+    id: "demo-" + j,
+    author:
+      people[(j * 7 + Math.floor(j / 9)) % Math.min(j + 1, people.length)],
+    date: new Date(Date.UTC(2025, 0, 2 + j * 2, 10, 40)).toISOString(),
+    message: messages[(j * 5) % messages.length],
+    tags: j > 0 && j % 40 === 0 ? ["v" + j / 40 + ".0"] : [],
+    files: Array.from({ length: 3 }, (_, k) => ({
+      path: paths[(j + k * 5) % 8] + "/star-" + ((j * 5 + k) % 23) + ".ts",
+      status: j < 46 ? "A" : "M",
+    })),
+  }));
+  return H.normalize({ repository: "nova / orbit", commits });
 }
-function frame(now) {
-  if (!running) return;
-  t = Math.max(0, Math.min(1, (now - start) / 20000));
-  draw();
-  if (t >= 1) stop();
-  else frameId = requestAnimationFrame(frame);
+function config() {
+  const cue = cards.findLast((card) => card.start <= time);
+  return {
+    layout,
+    theme,
+    portrait: portrait(),
+    zh,
+    title: $("title").value.trim(),
+    anonymous: anonymous(),
+    caption: !anonymous() && $("captions").checked ? cue?.caption : "",
+  };
+}
+function size(height = 900) {
+  const wide = Math.round((height * 16) / 9);
+  canvas.width = portrait() ? height : wide;
+  canvas.height = portrait() ? wide : height;
+  $("screen").classList.toggle("portrait", portrait());
+}
+function frame() {
+  const { i } = Film.paint(canvas, movie, config(), time);
+  $("seek").value = Math.round(time * 10000);
+  $("time").textContent = (time * seconds).toFixed(1) + " / " + seconds + "s";
+  if (i !== index) {
+    index = i;
+    const list = $("timeline"),
+      old = list.querySelector(".active");
+    old?.classList.remove("active");
+    const active = list.children[i];
+    if (active) {
+      active.classList.add("active");
+      if (
+        active.offsetTop < list.scrollTop ||
+        active.offsetTop + active.offsetHeight >
+          list.scrollTop + list.clientHeight
+      )
+        list.scrollTop = active.offsetTop - 96;
+    }
+  }
+  if (recording)
+    $("renderState").textContent =
+      t("Rendering ", "正在渲染 ") + Math.round(time * 100) + "%";
+  if (voice && running) {
+    const cue = cards.findLastIndex((c) => c.start <= time);
+    if (cue >= 0 && cue !== currentCue) {
+      currentCue = cue;
+      speechSynthesis.cancel();
+      const line = new SpeechSynthesisUtterance(cards[cue].caption);
+      line.voice = voice;
+      line.lang = voice.lang;
+      speechSynthesis.speak(line);
+    }
+  }
+}
+function refreshVisuals() {
+  $("layout").innerHTML = Object.entries(sceneNames)
+    .map(
+      ([key, title]) =>
+        `<button data-scene="${key}" class="${key === layout ? "active" : ""}" ${key === "files" && !movie.files.length ? "disabled" : ""}><canvas width="240" height="124" aria-hidden="true"></canvas>${title}</button>`,
+    )
+    .join("");
+  for (const b of $("layout").children) {
+    Film.paint(
+      b.firstElementChild,
+      movie,
+      { theme, layout: b.dataset.scene, anonymous: true },
+      0.765,
+    );
+  }
+  $("themes").innerHTML =
+    Object.entries(Film.themes)
+      .map(
+        ([id, p]) =>
+          `<button data-theme="${id}" class="${theme === id ? "active" : ""}" style="background:linear-gradient(135deg,${p[4]},${p[1]} 38%,${p[2]} 55%,${p[0]})" aria-label="${paletteNames[id]}" title="${paletteNames[id]}"></button>`,
+      )
+      .join("") +
+    "<span>" +
+    paletteNames[theme] +
+    "</span>";
+}
+function historyList() {
+  const hidden = anonymous(),
+    palette = Film.themes[theme];
+  $("timeline").innerHTML = movie.commits
+    .map((e, i) => {
+      const who = movie.frames[i].author;
+      return `<button data-index="${i}"><small>${i + 1}</small><small>${e.date.slice(0, 10)}</small><span class="clamp"><i class="swatch" style="background:${palette[(who % 6) + 1]}"></i>${hidden ? "#" + (who + 1) : esc(e.author)}</span><b class="clamp msg">${hidden ? t("Commit ", "提交 ") + (i + 1) : esc(e.message)}</b><span class="tag clamp">${hidden ? "" : esc(e.tags.join(" · "))}${e.files.length ? " ＋" + e.files.length : ""}</span></button>`;
+    })
+    .join("");
+  $("author").innerHTML =
+    '<option value="">' +
+    t("All authors", "所有作者") +
+    "</option>" +
+    [...new Set(data.commits.map((e) => e.author))]
+      .map(
+        (name, i) =>
+          `<option value="${esc(name)}">${hidden ? "#" + (i + 1) : esc(name)}</option>`,
+      )
+      .join("");
+  $("author").value = selectedFilters.author || "";
+  $("totals").textContent =
+    fmt(movie.commits.length) +
+    t(" commits · ", " 次提交 · ") +
+    fmt(movie.authors.length) +
+    t(" authors · ", " 位作者 · ") +
+    fmt(movie.files.length) +
+    t(" paths · ", " 个路径 · ") +
+    movie.tags.length +
+    t(" milestones", " 个里程碑");
+  $("source").textContent =
+    (hidden ? "•••" : movie.repository) +
+    "   /   " +
+    movie.commits[0].date.slice(0, 10) +
+    " → " +
+    movie.commits.at(-1).date.slice(0, 10);
+  $("ticks").innerHTML =
+    Array.from(
+      { length: Math.min(movie.commits.length, 128) },
+      (_, k) =>
+        `<i style="left:${H.position(k, Math.min(movie.commits.length, 128)) * 100}%"></i>`,
+    ).join("") +
+    movie.tags
+      .map(
+        (tag) =>
+          `<i class="mark" style="left:${H.position(tag.i, movie.commits.length) * 100}%"></i>`,
+      )
+      .join("");
+  index = -1;
+}
+function script() {
+  $("storyTip").textContent = anonymous()
+    ? t(
+        "Captions and narration are disabled when names are hidden.",
+        "隐藏名称时将关闭字幕和旁白。",
+      )
+    : t(
+        "Edit the generated cues. Applying a cut or changing duration resets them.",
+        "可修改自动生成的字幕。更改时长或重新剪辑会重置字幕。",
+      );
+  $("captions").disabled =
+    $("speech").disabled =
+    $("srt").disabled =
+      anonymous();
+  $("cards").innerHTML = anonymous()
+    ? ""
+    : cards
+        .map(
+          (card, i) =>
+            `<button class="bare mini" data-cue="${i}">▶ ${(card.start * seconds).toFixed(1)}s</button><textarea maxlength="220" data-edit="${i}" aria-label="Caption ${i + 1}" rows="3">${esc(card.caption)}</textarea>`,
+        )
+        .join("");
+}
+function apply(filters = {}, progress = 0) {
+  const next = H.index(H.cut(data, filters));
+  stop();
+  selectedFilters = filters;
+  movie = next;
+  time = progress;
+  if (layout === "files" && !movie.files.length) layout = "orbit";
+  if (layout === "city" && movie.authors.length > 49)
+    toast(
+      t(
+        "City shows the first 49 contributors.",
+        "城市显示最早出现的 49 位贡献者。",
+      ),
+    );
+  cards = H.storyboard(movie, seconds, zh);
+  refreshVisuals();
+  historyList();
+  script();
+  frame();
+}
+function load(next, kind, progress = 0) {
+  data = next;
+  origin = kind;
+  $("title").value = "";
+  $("filter").reset();
+  $("mode").textContent =
+    kind === "github"
+      ? "GitHub · " + next.repository
+      : kind === "demo"
+        ? t("Showreel · Demo data", "样片 · 示例数据")
+        : t("Local Git · Private preview", "本地 Git · 私人预览");
+  $("link").hidden = kind !== "github";
+  apply({}, progress);
+  say(
+    t(
+      "Orbit follows authors. City height shows commits. Gold timeline markers indicate tags.",
+      "轨道按作者分组，楼高对应提交数，金色刻度代表标签。",
+    ),
+  );
+}
+function haltSpeech() {
+  if (voice) window.speechSynthesis?.cancel();
+  voice = false;
+  currentCue = -1;
+  $("speech").textContent = t("Preview voice", "试听旁白");
 }
 function stop() {
-  cancelAnimationFrame(frameId);
   running = false;
-  $("play").textContent = "▶ Play";
-  if (rec?.state === "recording") rec.stop();
+  cancelAnimationFrame(frameId);
+  haltSpeech();
+  $("play").innerHTML = icon("play") + t("Play", "播放");
+}
+function step(now) {
+  if (!running) return;
+  time = clamp(initialTime + Math.max(0, now - start) / (seconds * 1000), 0, 1);
+  frame();
+  if (time === 1) {
+    stop();
+    if (recording && recording.rec.state === "recording") recording.rec.stop();
+  } else frameId = requestAnimationFrame(step);
 }
 function play() {
-  if (t >= 1) t = 0;
-  start = performance.now() - t * 20000;
+  if (running) return stop();
+  if (time >= 1) time = 0;
+  initialTime = time;
+  start = performance.now();
   running = true;
-  $("play").textContent = "Ⅱ Pause";
-  frameId = requestAnimationFrame(frame);
+  $("play").innerHTML = icon("pause") + t("Pause", "暂停");
+  frameId = requestAnimationFrame(step);
 }
-$("play").onclick = () => (running ? stop() : play());
-$("seek").oninput = (e) => {
-  t = e.target.value / 1000;
-  start = performance.now() - t * 20000;
-  draw();
-};
-$("record").onclick = () => {
-  try {
-    if (!MediaRecorder.isTypeSupported("video/webm"))
-      throw Error("WebM unavailable");
-    stop();
-    t = 0;
-    draw();
-    let stream = canvas.captureStream(30),
-      parts = [];
-    rec = new MediaRecorder(stream, { mimeType: "video/webm" });
-    rec.ondataavailable = (e) => parts.push(e.data);
-    rec.onstop = () => {
-      stream.getTracks().forEach((x) => x.stop());
-      save(new Blob(parts, { type: "video/webm" }), "history.webm");
-      lock(false);
-      say("Film exported.");
-    };
-    rec.start();
-    lock(true);
-    say("Recording · Keep this tab visible for 20 seconds.");
-    play();
-  } catch (e) {
-    say("Recording requires a browser with WebM capture, such as Chrome.");
-  }
-};
-function lock(on) {
-  document.querySelectorAll("button,input").forEach((b) => (b.disabled = on));
+function seek(t) {
+  if (recording) return;
+  time = clamp(t, 0, 1);
+  initialTime = time;
+  start = performance.now();
+  frame();
 }
-$("form").onsubmit = async (e) => {
-  e.preventDefault();
-  let path = $("repo")
-    .value.trim()
-    .replace(/^https:\/\/github\.com\//, "")
-    .replace(/\/$/, "");
-  if (!/^[\w-]+\/[\w.-]+$/.test(path)) return say("Use owner/repository");
+function seekCommit(i) {
   stop();
-  lock(true);
-  say("Fetching commits…");
-  try {
-    let arr = await github("repos/" + path + "/commits?per_page=100");
-    if (!arr.length) throw Error("Empty repository");
-    data = arr
-      .reverse()
-      .map(({ commit, author }) => ({
-        author: author?.login || commit.author?.name || "Unknown",
-        date: commit.author?.date?.slice(0, 10) || "",
-        msg: commit.message.split("\n")[0],
-      }));
-    repo = path;
-    $("mode").textContent = "GitHub · " + data.length + " commits";
-    say("One dot per commit · Orbits group authors.");
-    t = 0;
-    play();
-  } catch (e) {
-    say(e.message);
-  } finally {
-    lock(false);
+  seek(H.position(clamp(i, 0, movie.commits.length - 1), movie.commits.length));
+}
+$("play").onclick = play;
+$("seek").oninput = (e) => seek(+e.target.value / 10000);
+$("prev").onclick = () => seekCommit(index - 1);
+$("next").onclick = () => seekCommit(index + 1);
+$("timeline").onclick = (e) => {
+  const btn = e.target.closest("button");
+  if (btn) seekCommit(+btn.dataset.index);
+};
+$("tabs").onclick = (e) => {
+  const tab = e.target.dataset.tab;
+  if (!tab) return;
+  for (const b of $("tabs").children) {
+    const active = b.dataset.tab === tab;
+    b.classList.toggle("active", active);
+    $(b.dataset.tab).hidden = !active;
   }
 };
-draw();
-say("One dot per commit · Orbits group authors.");
+$("title").oninput = frame;
+$("duration").onchange = (e) => {
+  stop();
+  seconds = +e.target.value;
+  cards = H.storyboard(movie, seconds, zh);
+  script();
+  frame();
+};
+$("ratio").onchange = () => {
+  size();
+  frame();
+};
+$("anon").onchange = () => {
+  haltSpeech();
+  historyList();
+  script();
+  frame();
+  if (anonymous())
+    toast(
+      t("Review your custom title before sharing.", "分享前请检查自定义标题。"),
+    );
+};
+$("themes").onclick = (e) => {
+  if (e.target.dataset.theme) {
+    theme = e.target.dataset.theme;
+    refreshVisuals();
+    historyList();
+    frame();
+  }
+};
+$("layout").onclick = (e) => {
+  const b = e.target.closest("[data-scene]");
+  if (!b) return;
+  layout = b.dataset.scene;
+  refreshVisuals();
+  frame();
+  if (layout === "files")
+    say(
+      t(
+        "Each point represents a recorded path. Deleted paths disappear. Labels are top-level folders.",
+        "每个点代表一个已记录路径，删除后消失。标签代表顶层文件夹。",
+      ),
+    );
+  else if (layout === "city")
+    say(
+      t(
+        "One tower per contributor, up to the first 49. Height follows commit count.",
+        "每位贡献者对应一座塔，最多展示前 49 位。高度对应提交次数。",
+      ),
+    );
+};
+$("filter").onsubmit = (e) => {
+  e.preventDefault();
+  try {
+    apply(
+      {
+        from: $("from").value,
+        to: $("to").value,
+        author: $("author").value,
+        query: $("query").value,
+      },
+      0.55,
+    );
+  } catch (err) {
+    toast(err.message);
+  }
+};
+$("clear").onclick = () => {
+  $("filter").reset();
+  apply({}, 0.55);
+};
+$("cards").oninput = (e) => {
+  if (e.target.dataset.edit != null) {
+    cards[+e.target.dataset.edit].caption = e.target.value;
+    frame();
+  }
+};
+$("cards").onclick = (e) => {
+  if (e.target.dataset.cue != null) {
+    stop();
+    seek(cards[+e.target.dataset.cue].start);
+  }
+};
+$("captions").onchange = frame;
+$("srt").onclick = () =>
+  save(
+    new Blob([H.subtitles(cards, seconds)], { type: "application/x-subrip" }),
+    "captions.srt",
+  );
+$("speech").onclick = () => {
+  if (voice) {
+    stop();
+    return;
+  }
+  stop();
+  const voices =
+    window.speechSynthesis?.getVoices?.().filter((v) => v.localService) || [];
+  voice = voices.find((v) => v.lang.startsWith(zh ? "zh" : "en"));
+  if (!voice)
+    return toast(
+      t(
+        "No on-device voice for this language. Export SRT instead.",
+        "本机没有相应语音，可导出 SRT 字幕。",
+      ),
+    );
+  $("speech").textContent = t("Stop voice", "停止旁白");
+  time = 0;
+  play();
+};
+$("still").onclick = () => canvas.toBlob((b) => save(b, "repocinema.png"));
+$("full").onclick = async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.querySelector(".monitor").requestFullscreen();
+  } catch {
+    toast(t("Full screen unavailable.", "无法全屏。"));
+  }
+};
+$("demo").onclick = () => {
+  if (controller) controller.abort();
+  $("repo").value = "";
+  layout = "orbit";
+  theme = "ember";
+  $("anon").checked = false;
+  $("duration").value = "20";
+  seconds = 20;
+  $("ratio").value = "wide";
+  size();
+  $("captions").checked = false;
+  load(demo(), "demo", 0.64);
+};
+
+function lock(on) {
+  // Store disabled controls individually so unavailable options stay unavailable.
+  document.querySelectorAll("button,input,select,textarea").forEach((el) => {
+    if (el.id === "cancel") return;
+    if (on && !el.disabled) {
+      el.dataset.locked = "1";
+      el.disabled = true;
+    } else if (!on && el.dataset.locked) {
+      el.disabled = false;
+      delete el.dataset.locked;
+    }
+  });
+}
+async function request(repo, shared = false) {
+  if (controller) {
+    controller.abort();
+    return;
+  }
+  stop();
+  controller = new AbortController();
+  const abort = controller;
+  const limit = +$("limit").value,
+    withFiles = $("detail").checked;
+  $("load").textContent = t("Cancel", "取消");
+  $("export").disabled = true;
+  try {
+    const { data: next, warnings } = await publicHistory(
+      repo,
+      limit,
+      withFiles,
+      abort.signal,
+      say,
+    );
+    if (abort.signal.aborted) return;
+    loadedLimit = limit;
+    if (shared) {
+      if (Object.hasOwn(Film.themes, params.get("theme")))
+        theme = params.get("theme");
+      if (Object.hasOwn(sceneNames, params.get("scene")))
+        layout = params.get("scene");
+      if (["10", "20", "30", "60"].includes(params.get("s"))) {
+        seconds = +params.get("s");
+        $("duration").value = seconds;
+      }
+      $("ratio").value =
+        params.get("ratio") === "portrait" ? "portrait" : "wide";
+      $("anon").checked = params.get("mask") === "1";
+      size();
+    }
+    load(next, "github", shared ? 0.56 : 0);
+    if (warnings.length) say(warnings.join(" · "));
+    if (!reduceMotion && !shared) play();
+  } catch (err) {
+    say(
+      abort.signal.aborted
+        ? t("Import canceled.", "载入已取消。")
+        : err.message,
+    );
+  } finally {
+    controller = null;
+    $("load").innerHTML = icon("git") + t("Load commits", "读取提交");
+    $("export").disabled = false;
+  }
+}
+$("form").onsubmit = (e) => {
+  e.preventDefault();
+  try {
+    if (controller) return controller.abort();
+    request(H.repoPath($("repo").value));
+  } catch (err) {
+    toast(err.message);
+  }
+};
+$("link").onclick = () => {
+  if (origin !== "github" || location.protocol === "file:")
+    return toast(
+      t(
+        "Use the hosted studio to share public cuts.",
+        "使用在线工作台分享公开项目。",
+      ),
+    );
+  const url = new URL("https://bianyh.github.io/RepoCinema/");
+  url.search = new URLSearchParams({
+    repo: data.repository,
+    theme,
+    scene: layout,
+    s: seconds,
+    ratio: $("ratio").value,
+    limit: loadedLimit,
+    mask: +anonymous(),
+    lang: t("en", "zh"),
+  });
+  if (
+    confirm(
+      t(
+        "Copy a link containing the public repository name and visual settings? It reloads the latest commits without filters, custom text or file detail.",
+        "复制带公开仓库名和画面设置的链接？链接将重新读取最新提交，不包含筛选、自定义文字或文件详情。",
+      ),
+    )
+  )
+    copyText(url.href);
+};
+$("local").onclick = () => $("importGuide").showModal();
+$("pick").onclick = () => {
+  $("importGuide").close();
+  $("input").click();
+};
+let importSerial = 0;
+async function local(files) {
+  if (recording || !files.length) return;
+  const serial = ++importSerial;
+  if (controller) controller.abort();
+  try {
+    if (files.length !== 1 || files[0].size > 24e6)
+      throw Error(
+        t(
+          "Choose a single history JSON under 24 MB.",
+          "请选择一份小于 24 MB 的历史 JSON。",
+        ),
+      );
+    const raw = JSON.parse(await files[0].text()),
+      next = H.normalize(raw),
+      edit = H.readEdit(raw);
+    if (serial !== importSerial || recording) return;
+    if (edit) {
+      layout = edit.layout;
+      theme = edit.theme;
+      seconds = edit.seconds;
+      $("duration").value = seconds;
+      $("ratio").value = edit.portrait ? "portrait" : "wide";
+      $("anon").checked = edit.anonymous;
+      $("captions").checked = edit.captions;
+      size();
+    }
+    load(next, "local", 0.6);
+    if (edit) {
+      $("title").value = edit.title;
+      cards = edit.cues;
+      script();
+      frame();
+    }
+  } catch (e) {
+    toast(
+      e instanceof SyntaxError
+        ? t(
+            "Invalid JSON. Export with tools/history.cjs first.",
+            "无效的 JSON。请先运行 tools/history.cjs。",
+          )
+        : e.message,
+    );
+  }
+}
+$("input").onchange = (e) => {
+  local([...e.target.files]);
+  e.target.value = "";
+};
+fileDrop(t("Drop history JSON", "放下历史 JSON"), local);
+$("metadata").onclick = () => {
+  if (
+    confirm(
+      t(
+        "This file includes unmasked paths, subjects and author names for the selected commits. Keep it private. Save?",
+        "此文件包含选中提交的真实路径、说明和作者名。请妥善保管。确认保存？",
+      ),
+    )
+  )
+    save(
+      new Blob(
+        [
+          JSON.stringify({
+            format: H.FORMAT,
+            repository: movie.repository,
+            commits: movie.commits,
+            edit: {
+              ...config(),
+              seconds,
+              captions: $("captions").checked,
+              cues: cards,
+            },
+          }),
+        ],
+        { type: "application/json" },
+      ),
+      "repocinema-project.json",
+    );
+};
+const formats = [
+  "video/webm;codecs=vp9",
+  "video/webm;codecs=vp8",
+  "video/mp4;codecs=avc1.42001f",
+  "video/mp4",
+].filter((type) => window.MediaRecorder?.isTypeSupported(type));
+$("export").onclick = () => {
+  stop();
+  $("format").innerHTML = formats
+    .map(
+      (format) =>
+        `<option value="${format}">${format.includes("mp4") ? "MP4" : "WebM · " + format.split("=")[1].toUpperCase()}</option>`,
+    )
+    .join("");
+  $("record").disabled = !formats.length || !canvas.captureStream;
+  $("outputInfo").textContent = $("record").disabled
+    ? t(
+        "This browser cannot capture video. Use the CLI renderer.",
+        "当前浏览器无法录制视频，请使用命令行渲染器。",
+      )
+    : seconds +
+      t(" seconds · ", " 秒 · ") +
+      (portrait() ? "9:16" : "16:9") +
+      " · " +
+      (anonymous()
+        ? t("Masked · review title", "已隐藏名称，请检查标题")
+        : t("Includes visible commit metadata.", "包含可见的提交元数据。"));
+  $("output").showModal();
+};
+function clean(record) {
+  cancelAnimationFrame(frameId);
+  stop();
+  record.stream?.getTracks().forEach((track) => track.stop());
+  recording = null;
+  lock(false);
+  $("recording").hidden = true;
+  size();
+  frame();
+}
+$("record").onclick = async () => {
+  $("output").close();
+  const record = { parts: [], canceled: false };
+  try {
+    recording = record;
+    lock(true);
+    $("recording").hidden = false;
+    await document.fonts.ready;
+    if (record.canceled) {
+      clean(record);
+      return;
+    }
+    const type = $("format").value;
+    time = 0;
+    size(+$("resolution").value);
+    frame();
+    record.stream = canvas.captureStream(30);
+    const rec = (record.rec = new MediaRecorder(record.stream, {
+      mimeType: type,
+      videoBitsPerSecond: 8_000_000,
+    }));
+    rec.ondataavailable = (e) => {
+      if (e.data.size) record.parts.push(e.data);
+    };
+    rec.onerror = () => {
+      record.canceled = true;
+      toast(
+        t(
+          "Capture failed. Try HD or another codec.",
+          "录制失败，请尝试 720p 或其他编码。",
+        ),
+      );
+    };
+    rec.onstop = () => {
+      if (!record.canceled && record.parts.length) {
+        const mp4 = type.includes("mp4");
+        save(
+          new Blob(record.parts, { type: mp4 ? "video/mp4" : "video/webm" }),
+          "repocinema." + (mp4 ? "mp4" : "webm"),
+        );
+        say(t("Film exported.", "影片已导出。"));
+      } else say(t("Export canceled or unavailable.", "录制已取消或不可用。"));
+      clean(record);
+    };
+    rec.start(1000);
+    play();
+  } catch (err) {
+    clean(record);
+    toast(
+      t(
+        "Capture failed. Try another resolution or codec.",
+        "录制失败，请更换分辨率或编码。",
+      ),
+    );
+  }
+};
+function cancel() {
+  if (!recording) return;
+  recording.canceled = true;
+  if (recording.rec?.state === "recording") recording.rec.stop();
+}
+$("cancel").onclick = cancel;
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && recording) cancel();
+});
+document.addEventListener("keydown", (e) => {
+  if (typing(e) || recording || e.target.tagName === "BUTTON") return;
+  if (e.code === "Space") {
+    e.preventDefault();
+    play();
+  }
+  if (e.key === "ArrowLeft") $("prev").click();
+  if (e.key === "ArrowRight") $("next").click();
+});
+guide(
+  [
+    t("Choose your material", "选择素材"),
+    t(
+      "Enter a public GitHub repository. History controls the import size and optional path data. For local Git, export metadata using tools/history.cjs.",
+      "输入公开仓库地址。「范围」可以调整读取上限和文件记录。本地 Git 请使用 tools/history.cjs 导出元数据。",
+    ),
+  ],
+  [
+    t("Read the animation", "观看动画"),
+    t(
+      "Orbit shows recent commits on author lanes. File map groups paths by folder. City towers grow with each contributor’s commits. Space toggles playback. Use ← → to inspect commits.",
+      "轨道按作者展示最近提交。文件星图按文件夹分组。城市根据贡献次数增加楼高。用空格播放或暂停，方向键逐条查看。",
+    ),
+  ],
+  [
+    t("Publish your cut", "导出短片"),
+    t(
+      "Export video in real time, save a frame as PNG or edit and download SRT captions. Use the CLI renderer for deterministic MP4 output.",
+      "支持实时导出视频、保存 PNG 和编辑 SRT 字幕。命令行渲染器可逐帧输出 MP4。",
+    ),
+  ],
+);
+load(demo(), "demo", 0.64);
+document.fonts.ready.then(() => {
+  refreshVisuals();
+  frame();
+});
+if (params.get("repo")) {
+  try {
+    const path = H.repoPath(params.get("repo"));
+    $("repo").value = path;
+    if (["100", "300", "500"].includes(params.get("limit")))
+      $("limit").value = params.get("limit");
+    request(path, true);
+  } catch (err) {
+    say(err.message);
+  }
+}

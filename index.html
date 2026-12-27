@@ -1,66 +1,366 @@
 <!doctype html>
 <html lang="en">
-  <meta charset="utf-8" /><meta
-    name="viewport"
-    content="width=device-width, initial-scale=1"
-  /><meta
-    name="description"
-    content="Turn a public GitHub commit history into a short film."
-  /><title>RepoCinema</title
-  ><link rel="stylesheet" href="style.css" />
-  <main>
-    <header>
-      <svg
-        width="32"
-        height="32"
-        viewBox="0 0 32 32"
-        stroke="currentColor"
-        fill="none"
-        stroke-width="2.6"
-      >
-        <path d="M2 8H30V26H2ZM12 13L20 17L12 21ZM3 4H29" /></svg
-      ><strong>RepoCinema</strong><small> / &nbsp; History studio</small
-      ><span class="grow"></span
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src https://api.github.com; object-src 'none'; base-uri 'none'; form-action 'none'; worker-src 'self' blob:"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <title>RepoCinema · Your code in motion</title>
+    <meta
+      name="description"
+      content="Direct a short film from Git history. Scrub commits, animate changing files and render a movie in your browser."
+    />
+    <meta name="theme-color" content="#121013" />
+    <meta property="og:title" content="RepoCinema · Your code in motion" />
+    <meta
+      property="og:description"
+      content="Direct a short film from Git history. Scrub commits, animate changing files and render a movie in your browser."
+    />
+    <meta
+      property="og:image"
+      content="https://bianyh.github.io/RepoCinema/assets/cover.png"
+    />
+    <meta property="og:url" content="https://bianyh.github.io/RepoCinema/" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="assets/icon.svg" />
+    <link rel="stylesheet" href="base.css" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body style="--accent: #ffae69; --bg: #121013" class="dark">
+    <a href="#main" class="skip" data-zh="跳到内容">Skip to content</a>
+    <header class="site wrap">
+      <div class="brand">
+        <img src="assets/icon.svg" width="33" height="33" alt="" />RepoCinema
+      </div>
+      <nav>
+        <a
+          href="https://bianyh.github.io/AgentTown/gallery/"
+          class="gallery"
+          target="_blank"
+          rel="noreferrer"
+          ><i data-icon="grid"></i><span data-zh="项目馆">Gallery</span></a
+        >
+        <button id="help" class="bare" aria-label="Help" title="Help · ?">
+          <i data-icon="help"></i>
+        </button>
+        <button class="bare" id="lang" aria-label="Change language">
+          中文
+        </button>
+        <a
+          class="source"
+          href="https://github.com/bianyh/RepoCinema"
+          target="_blank"
+          rel="noreferrer"
+          aria-label="GitHub repository"
+          ><i data-icon="git"></i><span>GitHub</span><i data-icon="out"></i
+        ></a>
+      </nav>
+    </header>
+    <main id="main" class="wrap">
+      <div class="tools heading">
+        <div class="grow">
+          <div id="mode" class="eyebrow" data-zh="样片 · 示例数据">
+            Showreel · Demo data
+          </div>
+          <h1 data-zh="导演工作台">Director’s cut</h1>
+        </div>
+        <button id="local">
+          <i data-icon="folder"></i
+          ><span data-zh="本地历史">Local history</span>
+        </button>
+        <input hidden type="file" accept=".json" id="input" />
+        <form id="form">
+          <input
+            id="repo"
+            placeholder="owner/repository"
+            aria-label="GitHub repository"
+            required
+          /><button class="cta" id="load">
+            <i data-icon="git"></i><span data-zh="读取提交">Load commits</span>
+          </button>
+        </form>
+      </div>
+      <div class="split studio">
+        <section class="box monitor">
+          <div class="row slate">
+            <span class="mono grow clamp" id="source"></span
+            ><button
+              class="bare"
+              id="still"
+              aria-label="Save frame"
+              title="Save PNG"
+            >
+              <i data-icon="camera"></i></button
+            ><button class="bare" aria-label="Fullscreen" id="full">
+              <i data-icon="expand"></i>
+            </button>
+          </div>
+          <div id="screen">
+            <canvas
+              id="film"
+              width="1600"
+              height="900"
+              aria-label="Repository history animation"
+            ></canvas>
+          </div>
+          <div class="player">
+            <div id="track">
+              <div id="ticks"></div>
+              <input
+                type="range"
+                min="0"
+                max="10000"
+                id="seek"
+                aria-label="Seek"
+              />
+            </div>
+            <div class="row">
+              <button class="bare" id="prev" aria-label="Previous commit">
+                <i data-icon="back"></i></button
+              ><button class="cta" id="play"></button
+              ><button class="bare" id="next" aria-label="Next commit">
+                <i data-icon="next"></i></button
+              ><small id="time" class="grow"></small
+              ><button
+                id="link"
+                class="bare"
+                title="Copy public cut link"
+                aria-label="Copy public cut link"
+                hidden
+              >
+                <i data-icon="link"></i></button
+              ><button id="export">
+                <i data-icon="download"></i
+                ><span data-zh="导出影片">Export film</span>
+              </button>
+            </div>
+            <div class="row recording" hidden id="recording">
+              <span class="grow" id="renderState"></span
+              ><button class="mini" id="cancel" data-zh="取消">Cancel</button>
+            </div>
+          </div>
+        </section>
+        <aside class="box edit">
+          <div class="row">
+            <h2 class="grow" data-zh="剪辑">Edit film</h2>
+            <button
+              class="bare"
+              id="demo"
+              title="Reset demo"
+              aria-label="Reset demo"
+            >
+              <i data-icon="reset"></i>
+            </button>
+          </div>
+          <div class="segment" id="tabs">
+            <button class="active" data-tab="design" data-zh="画面">
+              Visuals</button
+            ><button data-tab="range" data-zh="范围">History</button
+            ><button data-tab="story" data-zh="字幕">Script</button>
+          </div>
+          <div id="design" class="stack">
+            <label
+              ><span data-zh="影片标题">Film title</span
+              ><input
+                id="title"
+                maxlength="54"
+                placeholder="Repository name"
+                data-ph="默认仓库名"
+            /></label>
+            <div>
+              <label data-zh="场景">Scene</label>
+              <div class="scenes" id="layout"></div>
+            </div>
+            <div>
+              <label data-zh="色调">Color grade</label>
+              <div id="themes" class="row"></div>
+            </div>
+            <div class="row">
+              <label class="grow"
+                ><span data-zh="时长">Duration</span
+                ><select id="duration">
+                  <option value="10">10 s</option>
+                  <option selected value="20">20 s</option>
+                  <option value="30">30 s</option>
+                  <option value="60">60 s</option>
+                </select></label
+              >
+              <label class="grow"
+                ><span data-zh="比例">Aspect ratio</span
+                ><select id="ratio">
+                  <option value="wide">16 : 9</option>
+                  <option value="portrait">9 : 16</option>
+                </select></label
+              >
+            </div>
+            <label class="row"
+              ><input type="checkbox" id="anon" /><span
+                data-zh="隐藏作者、文件、标题与提交说明"
+                >Hide names, paths and commit text</span
+              ></label
+            >
+          </div>
+          <div id="range" class="stack" hidden>
+            <form class="stack" id="filter">
+              <div class="row">
+                <label class="grow"
+                  ><span data-zh="开始">From</span
+                  ><input type="date" id="from" /></label
+                ><label class="grow"
+                  ><span data-zh="结束">To</span><input type="date" id="to"
+                /></label>
+              </div>
+              <label
+                ><span data-zh="作者">Author</span
+                ><select id="author"></select
+              ></label>
+              <label
+                ><span data-zh="提交关键词">Commit text</span
+                ><input id="query" placeholder="fix, feat, refactor…"
+              /></label>
+              <div class="row">
+                <button class="cta grow" data-zh="应用剪辑">Apply cut</button
+                ><button type="button" id="clear" data-zh="重置">Reset</button>
+              </div>
+            </form>
+            <div class="divider"></div>
+            <p data-zh="下次从 GitHub 加载时使用">
+              For your next GitHub import
+            </p>
+            <select id="limit" aria-label="Commit limit">
+              <option value="100" data-zh="最近 100 条">Latest 100</option>
+              <option value="300" data-zh="最近 300 条">Latest 300</option>
+              <option value="500" data-zh="最近 500 条">Latest 500</option>
+            </select>
+            <label
+              ><input type="checkbox" id="detail" /><span
+                data-zh="额外获取最近 12 条提交的文件记录"
+              >
+                Load file paths for up to 12 recent commits</span
+              ></label
+            >
+            <small
+              data-zh="每条详细记录需一次额外请求。使用本地历史可以获得更完整的文件演化。"
+              >Each detail costs an extra request. Use local history for a
+              fuller file map.</small
+            >
+          </div>
+          <div id="story" class="stack" hidden>
+            <label class="row"
+              ><input type="checkbox" id="captions" /><span
+                data-zh="在影片中显示字幕"
+                >Burn captions into film</span
+              ></label
+            >
+            <p id="storyTip"></p>
+            <div id="cards" class="scroll"></div>
+            <div class="row">
+              <button id="srt" class="mini">SRT ↓</button
+              ><button class="mini" id="speech" data-zh="试听旁白">
+                Preview voice
+              </button>
+            </div>
+          </div>
+        </aside>
+      </div>
+      <div class="row bottom">
+        <h2 class="grow" data-zh="剪辑时间轴">Cut timeline</h2>
+        <small id="totals"></small
+        ><button class="mini" id="metadata" data-zh="保存项目 JSON">
+          Save project JSON
+        </button>
+      </div>
+      <div class="box scroll" id="timeline"></div>
+      <dialog id="importGuide">
+        <div class="row">
+          <h2 class="grow" data-zh="读取本地 Git">Load local Git</h2>
+          <button data-close class="bare" aria-label="Close">
+            <i data-icon="x"></i>
+          </button>
+        </div>
+        <div class="stack">
+          <p
+            data-zh="下载本项目后，用附带的脚本从本地 Git 仓库导出提交、标签及文件路径。不会包含文件正文。"
+          >
+            Download this project and use its Node helper to collect commits,
+            tags and changed paths. No file contents are included.
+          </p>
+          <pre>node tools/history.cjs /path/to/repo 1000 &gt; history.json</pre>
+          <p data-zh="导出内容含作者姓名、提交说明和路径，请将它留在本机。">
+            The export includes author names, subjects and file paths. Keep
+            private histories on your own machine.
+          </p>
+          <button id="pick" class="cta" data-zh="导入历史 JSON">
+            Choose history JSON
+          </button>
+        </div>
+      </dialog>
+      <dialog id="output">
+        <div class="row">
+          <h2 class="grow" data-zh="导出影片">Export film</h2>
+          <button class="bare" data-close aria-label="Close">
+            <i data-icon="x"></i>
+          </button>
+        </div>
+        <div class="stack">
+          <p id="outputInfo"></p>
+          <select aria-label="Output resolution" id="resolution">
+            <option value="720">HD · 720p</option>
+            <option value="1080">Full HD · 1080p</option>
+          </select>
+          <select id="format" aria-label="Video format"></select>
+          <p data-zh="录制时保持标签页可见。视频无声，试听旁白不会写入视频。">
+            Keep this tab visible during capture. Exports are silent. Voice
+            preview is separate.
+          </p>
+          <button class="cta" id="record">
+            <i data-icon="film"></i><span data-zh="开始录制">Start export</span>
+          </button>
+        </div>
+      </dialog>
+    </main>
+
+    <footer class="wrap row">
+      <span class="grow" id="notice" role="status"></span
       ><a
-        class="mono"
-        href="https://github.com/bianyh/RepoCinema"
         target="_blank"
         rel="noreferrer"
-        >GitHub ↗</a
-      >
-    </header>
-    <div class="tools">
-      <div class="grow">
-        <div id="mode" class="tag">Demo reel</div>
-        <h1>Commit to film</h1>
-      </div>
-      <form id="form">
-        <input
-          required
-          id="repo"
-          aria-label="Repository"
-          placeholder="owner/repository"
-        /><button class="cta">Load history ↗</button>
-      </form>
-    </div>
-    <section class="box">
-      <canvas width="1440" height="810" id="film"></canvas>
-      <div class="row pad">
-        <button class="cta" id="play">▶ Play</button
-        ><input
-          class="grow"
-          type="range"
-          min="0"
-          max="1000"
-          id="seek"
-          aria-label="Seek"
-        /><small id="clock"></small><button id="record">Export WebM ↓</button>
-      </div>
-    </section>
-    <footer>
-      <span role="status" id="notice"></span
-      ><span>Public GitHub API · v0.1.0</span>
+        href="https://github.com/bianyh/RepoCinema#readme"
+        data-zh="使用指南"
+        >Guide</a
+      ><a
+        href="https://github.com/bianyh/RepoCinema/issues"
+        target="_blank"
+        rel="noreferrer"
+        data-zh="反馈"
+        >Feedback</a
+      ><span>v1.0</span>
     </footer>
-  </main>
-  <script src="app.js"></script>
+    <div id="toast" role="status" hidden></div>
+    <dialog id="guide">
+      <div class="row">
+        <h2 class="grow" data-zh="快速上手">Quick guide</h2>
+        <button class="bare" data-close aria-label="Close">
+          <i data-icon="x"></i>
+        </button>
+      </div>
+      <div id="guide-content"></div>
+      <a
+        class="more"
+        href="https://github.com/bianyh/RepoCinema#readme"
+        target="_blank"
+        rel="noreferrer"
+        data-zh="完整文档 ↗"
+        >Full documentation ↗</a
+      >
+    </dialog>
+    <script src="ui.js"></script>
+    <script src="history.js"></script>
+    <script src="film.js"></script>
+    <script src="api.js"></script>
+    <script src="app.js"></script>
+  </body>
 </html>

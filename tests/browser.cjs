@@ -1,0 +1,152 @@
+const assert = require("node:assert/strict");
+const { pathToFileURL } = require("node:url");
+const path = require("node:path");
+const { chromium } = require("playwright-core");
+const file = (name, raw) => ({
+  name,
+  mimeType: "text/plain",
+  buffer: Buffer.from(raw),
+});
+async function check(run) {
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROME || undefined,
+  });
+  try {
+    const p = await browser.newPage({
+      viewport: { width: 1360, height: 900 },
+      locale: "en-US",
+    });
+    const errors = [];
+    p.setDefaultTimeout(6000);
+    p.on("pageerror", (err) => errors.push(String(err)));
+    const url =
+      process.env.TEST_URL ||
+      pathToFileURL(path.resolve(__dirname, "../index.html")).href;
+    await p.goto(url);
+    await p.evaluate(() => document.fonts.ready);
+    const download = async (selector) => {
+      const [d] = await Promise.all([
+        p.waitForEvent("download"),
+        p.click(selector),
+      ]);
+      return require("node:fs").readFileSync(await d.path());
+    };
+    await run(p, download);
+    for (const width of [1280, 768, 390, 320]) {
+      await p.setViewportSize({ width, height: 850 });
+      assert.equal(
+        await p.evaluate(() => document.documentElement.scrollWidth),
+        width,
+        "horizontal overflow at " + width,
+      );
+    }
+    assert.deepEqual(errors, []);
+    console.log("Browser checks passed");
+  } finally {
+    await browser.close();
+  }
+}
+
+check(async (p, download) => {
+  const sample = JSON.stringify({
+    repository: "paper-plane",
+    commits: [
+      {
+        id: "1",
+        date: "2026-02-01",
+        author: "Sky",
+        message: "first",
+        files: ["index.ts"],
+      },
+      {
+        id: "2",
+        date: "2026-02-02",
+        author: "Jules",
+        message: "second",
+        files: ["app.ts"],
+        tags: ["v1"],
+      },
+      {
+        id: "3",
+        date: "2026-02-03",
+        author: "Sky",
+        message: "third",
+        files: ["index.ts"],
+      },
+    ],
+  });
+  await p.setInputFiles("#input", file("history.json", sample));
+  await p.waitForSelector('#source:has-text("paper-plane")');
+  await p.click("[data-scene=files]");
+  await p.click("[data-theme=abyss]");
+  await p.selectOption("#ratio", "portrait");
+  assert.equal(await p.locator("#film").getAttribute("width"), "900");
+  const still = await download("#still");
+  assert.equal(still.readUInt32BE(20), 1600);
+  await p.selectOption("#ratio", "wide");
+  await p.selectOption("#duration", "10");
+  await p.click("[data-tab=range]");
+  await p.selectOption("#author", "Sky");
+  await p.click("#filter .cta");
+  assert.match(await p.innerText("#totals"), /2 commits/);
+  await p.click("#clear");
+  await p.click("[data-tab=story]");
+  await p.fill("#cards textarea:first-of-type", "A new scene");
+  assert.match((await download("#srt")).toString(), /A new scene/);
+  p.on("dialog", (d) => d.accept());
+  const project = await download("#metadata");
+  await p.click("#demo");
+  await p.setInputFiles("#input", file("project.json", project));
+  await p.waitForSelector('#source:has-text("paper-plane")');
+  assert.equal(
+    await p.inputValue("#cards textarea:first-of-type"),
+    "A new scene",
+  );
+  await p.click("[data-tab=design]");
+  await p.check("#anon");
+  assert.doesNotMatch(await p.innerText("#timeline"), /Sky/);
+  await p.uncheck("#anon");
+  const live = !!process.env.REAL_GITHUB;
+  if (!live) {
+    await p.route("https://api.github.com/**", (route) =>
+      route.fulfill({
+        json: route.request().url().includes("/tags")
+          ? []
+          : [
+              {
+                sha: "def",
+                author: { login: "test" },
+                commit: {
+                  message: "initial",
+                  author: { date: "2026-01-01T00:00:00Z" },
+                },
+              },
+            ],
+      }),
+    );
+  }
+  await p.fill("#repo", "bianyh/AgentTown");
+  await p.click("#load");
+  await p.waitForSelector('#source:has-text("bianyh/AgentTown")', {
+    timeout: 35000,
+  });
+  await p.waitForTimeout(200);
+  assert.ok((await p.locator("#timeline button").count()) > 0);
+  await p.click("#demo");
+  await p.selectOption("#duration", "10");
+  await p.click("#export");
+  await p.click("#record");
+  await p.waitForSelector("#recording:not([hidden])");
+  await p.click("#cancel");
+  await p.waitForSelector("#recording[hidden]", { state: "attached" });
+  if (process.env.MOVIE_FILE) {
+    await p.click("#export");
+    p.setDefaultTimeout(35000);
+    const video = await download("#record");
+    assert.ok(video.length > 10000);
+    require("node:fs").writeFileSync(process.env.MOVIE_FILE, video);
+  }
+}).catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

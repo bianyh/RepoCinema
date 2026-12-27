@@ -1,0 +1,12 @@
+node_modules/
+.DS_Store
+.env*
+*.jsonl
+.tmp/
+*.local.*
+playwright-report/
+test-results/
+history.json
+repocinema-project*.json
+*.webm
+*.mp4
