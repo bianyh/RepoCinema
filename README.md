@@ -22,6 +22,8 @@
 
 Use **Space** for playback, **← →** to step through commits and the camera to export a still. Gold ticks indicate matching tags. A shared public link reloads the latest repository history and visual settings. It omits custom text, filters and file details.
 
+**Want an animation for your README?** Choose **Export film → Save full history as GIF**. It samples the full edit into a silent loop of up to 12 seconds at 640 × 360 or 360 × 640. Works even when the browser has no video encoder. Check the title, captions and author names before publishing.
+
 ## Bring your own Git history
 
 ```sh
@@ -58,7 +60,7 @@ Pass `repocinema-project.json` instead of `history.json` to reuse the saved edit
 
 ## Tests and contributions
 
-Use Node.js 22+ for the tests. The browser checks use Playwright Core with a local Chromium executable.
+Use Node.js 22+ for the tests. The browser checks use Playwright Core. The default engine is Chromium. Set `BROWSER=firefox` or `BROWSER=webkit` for another Playwright engine and `BROWSER_PATH` to specify a matching binary.
 
 ```sh
 node --test tests/*.test.cjs
@@ -71,3 +73,5 @@ When reporting a bug, include a minimal example with fictional data, browser ver
 ## License
 
 [MIT](LICENSE) · Self-hosted fonts distributed via Fontsource · [jetbrains-mono](assets/jetbrains-mono-LICENSE.txt) · [lora](assets/lora-LICENSE.txt) · [manrope](assets/manrope-LICENSE.txt)
+
+[gifenc 1.0.3](vendor/gifenc-LICENSE.txt) · [Source](https://github.com/mattdesl/gifenc)

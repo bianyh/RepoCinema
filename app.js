@@ -669,10 +669,14 @@ $("export").onclick = () => {
     )
     .join("");
   $("record").disabled = !formats.length || !canvas.captureStream;
+  $("format").hidden =
+    $("resolution").hidden =
+    $("record").hidden =
+      $("record").disabled;
   $("outputInfo").textContent = $("record").disabled
     ? t(
-        "This browser cannot capture video. Use the CLI renderer.",
-        "当前浏览器无法录制视频，请使用命令行渲染器。",
+        "Choose GIF here or render an MP4 with the command-line tool.",
+        "可直接导出 GIF，或使用命令行渲染 MP4。",
       )
     : seconds +
       t(" seconds · ", " 秒 · ") +
@@ -806,3 +810,27 @@ if (params.get("repo")) {
     say(err.message);
   }
 }
+
+// Export the entire history in a compact loop, independent of video codec support.
+$("gif").onclick = async () => {
+  stop();
+  $("output").close();
+  const settings = config(),
+    film = movie,
+    cues = cards.map((c) => ({ ...c }));
+  const captioned = $("captions").checked && !settings.anonymous;
+  const duration = Math.min(12, seconds);
+  await animatedGif({
+    width: settings.portrait ? 360 : 640,
+    height: settings.portrait ? 640 : 360,
+    frames: duration * 8,
+    delay: 125,
+    filename: "repocinema.gif",
+    paint(stage, index, progress) {
+      const caption = captioned
+        ? cues.findLast((card) => card.start <= progress)?.caption
+        : "";
+      Film.paint(stage, film, { ...settings, caption }, progress);
+    },
+  });
+};

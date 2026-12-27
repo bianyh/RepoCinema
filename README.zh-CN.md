@@ -22,6 +22,8 @@
 
 空格播放，左右方向键逐条跳转，相机保存当前帧。金色刻度代表匹配的标签。分享链接会按公开仓库名称和画面设置重新读取最新历史，不包含自定义文案、筛选和文件明细。
 
+**想给 README 做一张动图？** 打开**导出影片 → 导出完整历史动图**。横屏 640 × 360，竖屏 360 × 640，自动把完整时间线压缩到 12 秒以内。即使浏览器缺少视频编码器也能生成。发布前请检查片名、字幕和作者姓名。
+
 ## 使用本地 Git 历史
 
 ```sh
@@ -58,7 +60,7 @@ CHROME=/path/to/chromium node tools/render.cjs history.json movie.mp4 --seconds=
 
 ## 测试与贡献
 
-测试需要 Node.js 22 或更新版本。浏览器测试使用 Playwright Core 和本机的 Chromium。
+测试需要 Node.js 22 或更新版本。浏览器测试使用 Playwright Core，默认选择 Chromium。可设置 `BROWSER=firefox` 或 `BROWSER=webkit` 选择其他内核，用 `BROWSER_PATH` 指向对应的 Playwright 浏览器。
 
 ```sh
 node --test tests/*.test.cjs
@@ -71,3 +73,5 @@ CHROME=/path/to/chromium node tests/browser.cjs
 ## 许可证
 
 [MIT](LICENSE) · 通过 Fontsource 获取的本地字体 · [jetbrains-mono](assets/jetbrains-mono-LICENSE.txt) · [lora](assets/lora-LICENSE.txt) · [manrope](assets/manrope-LICENSE.txt)
+
+[gifenc 1.0.3](vendor/gifenc-LICENSE.txt) · [Source](https://github.com/mattdesl/gifenc)

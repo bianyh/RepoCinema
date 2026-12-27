@@ -32,6 +32,8 @@
     <link rel="preload" as="script" href="film.js" />
     <link rel="preload" as="script" href="api.js" />
     <link rel="preload" as="script" href="app.js" />
+    <link rel="preload" as="script" href="vendor/gifenc.js" />
+    <link rel="preload" as="script" href="gif.js" />
   </head>
   <body style="--accent: #ffae69; --bg: #121013" class="dark">
     <a href="#main" class="skip" data-zh="跳到内容">Skip to content</a>
@@ -320,6 +322,9 @@
             Keep this tab visible during capture. Exports are silent. Voice
             preview is separate.
           </p>
+          <button id="gif" data-zh="导出完整历史动图 · 最多 12 秒">
+            Save full history as GIF · up to 12 s
+          </button>
           <button class="cta" id="record">
             <i data-icon="film"></i><span data-zh="开始录制">Start export</span>
           </button>
@@ -380,6 +385,9 @@
       <span data-zh="加载中 · ">Loading… · </span
       ><a style="color: var(--accent)" href="" data-zh="重试">Retry</a>
     </div>
-    <script src="ui.js" data-files="history.js film.js api.js app.js"></script>
+    <script
+      src="ui.js"
+      data-files="history.js film.js api.js vendor/gifenc.js gif.js app.js"
+    ></script>
   </body>
 </html>
