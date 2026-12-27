@@ -165,3 +165,37 @@ function fileDrop(label, select) {
     if (e.dataTransfer.files.length) select([...e.dataTransfer.files]);
   });
 }
+
+// Loading in order keeps classic scripts usable over file:// as well as HTTPS.
+// Preloads run in parallel. Retry only the file that the browser failed to fetch.
+async function startView(files) {
+  const status = $("loading");
+  const main = $("main");
+  main.inert = true;
+  for (const src of files) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const ok = await new Promise((resolve) => {
+        const el = document.createElement("script");
+        el.onload = () => resolve(true);
+        el.onerror = () => {
+          el.remove();
+          resolve(false);
+        };
+        el.src = src + (attempt ? "?retry=" + attempt : "");
+        document.body.appendChild(el);
+      });
+      if (ok) break;
+      if (attempt === 2) {
+        status.firstElementChild.textContent =
+          t("Could not load ", "无法加载 ") + src + " · ";
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
+    }
+  }
+  status.hidden = true;
+  main.inert = false;
+  document.dispatchEvent(new Event("appready"));
+}
+if (document.currentScript?.dataset.files)
+  startView(document.currentScript.dataset.files.split(" "));
