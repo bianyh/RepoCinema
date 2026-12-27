@@ -97,15 +97,62 @@ check(async (p, download) => {
   await p.click("#clear");
   await p.click("[data-tab=story]");
   await p.fill("#cards textarea:first-of-type", "A new scene");
+  await p.selectOption("#filmLanguage", "zh");
   assert.match((await download("#srt")).toString(), /A new scene/);
+  await p.click("[data-tab=shots]");
+  await p.click('#timeline [data-index="1"]');
+  await p.click("#splitShot");
+  assert.equal(await p.locator("[data-shot]").count(), 2);
+  assert.equal(await p.isChecked("#custom"), true);
+  assert.equal(await p.isDisabled("#splitShot"), true);
+  assert.equal(await p.isEnabled("#joinShot"), true);
+  await p.selectOption("#shotScene", "city");
+  await p.selectOption("#motion", "pull");
+  await p.selectOption("#transition", "wipe");
+  await p.click('#timeline [data-index="2"]');
+  await p.click("#splitShot");
+  assert.equal(await p.locator("[data-shot]").count(), 3);
+  await p.click("#joinShot");
+  assert.equal(await p.locator("[data-shot]").count(), 2);
+  await p.locator("#cutTime").evaluate((el) => {
+    el.value = 5000;
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  assert.match(await p.innerText("#shotLabel"), /4\.90/);
+  assert.equal(await p.inputValue("#motion"), "pull");
+  await p.click("[data-tab=design]");
+  await p.selectOption("#duration", "20");
+  await p.selectOption("#duration", "10");
+  await p.click("[data-tab=story]");
+  assert.match((await download("#srt")).toString(), /00:00:08,050/);
+  await p.click("[data-tab=shots]");
+  await p.click('#timeline [data-index="2"]');
+  const frameBefore = await download("#still");
+
   p.on("dialog", (d) => d.accept());
   const project = await download("#metadata");
+  const saved = JSON.parse(project.toString());
+  assert.equal(saved.edit.shots[1].enter, "wipe");
+  assert.equal(saved.edit.shots[1].tick, 5000);
+  assert.equal(saved.edit.zh, true);
+  if (process.env.PROJECT_FILE)
+    require("node:fs").writeFileSync(process.env.PROJECT_FILE, project);
   await p.click("#demo");
   await p.setInputFiles("#input", file("project.json", project));
   await p.waitForSelector('#source:has-text("paper-plane")');
   assert.equal(
     await p.inputValue("#cards textarea:first-of-type"),
     "A new scene",
+  );
+  await p.click("[data-tab=shots]");
+  assert.equal(await p.isChecked("#custom"), true);
+  assert.equal(await p.inputValue("#filmLanguage"), "zh");
+  await p.click('#timeline [data-index="2"]');
+  assert.equal(await p.inputValue("#transition"), "wipe");
+  const frameAfter = await download("#still");
+  assert.ok(
+    frameBefore.equals(frameAfter),
+    "a restored project must produce the same still",
   );
   await p.click("[data-tab=design]");
   await p.check("#anon");
@@ -138,6 +185,9 @@ check(async (p, download) => {
   await p.waitForTimeout(200);
   assert.ok((await p.locator("#timeline button").count()) > 0);
   await p.click("#demo");
+  await p.click("[data-tab=shots]");
+  await p.click('[data-shot="1"]');
+  await p.click("[data-tab=design]");
   await p.selectOption("#duration", "10");
   await p.click("#export");
   if (await p.isEnabled("#record")) {

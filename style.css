@@ -442,3 +442,92 @@ dialog pre {
 .gif-export button {
   width: 100%;
 }
+#tabs {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+#tabs button {
+  font-size: 12px;
+}
+.edit #shots {
+  gap: 14px;
+}
+#reel {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+  max-height: 166px;
+}
+#reel button {
+  display: block;
+  text-align: left;
+  min-width: 0;
+  padding: 4px;
+  font-size: 11px;
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--muted);
+}
+#reel button.active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+#reel canvas {
+  width: 100%;
+  border-radius: 4px;
+  margin-bottom: 4px;
+}
+#shotStrip {
+  display: flex;
+  gap: 2px;
+  margin: 12px 0;
+  height: 8px;
+}
+#shotStrip i {
+  display: block;
+  border-radius: 6px;
+  background: #8b7a70;
+  opacity: 0.55;
+}
+#shotStrip i.active {
+  background: var(--accent);
+  opacity: 1;
+}
+#shotLabel {
+  color: var(--accent);
+  font-size: 12px;
+  line-height: 1.6;
+}
+#shots .row {
+  gap: 9px;
+}
+#shots input[type="range"] {
+  padding: 0;
+  background: none;
+  height: 40px;
+}
+#shots select {
+  font-size: 13px;
+}
+#ticks .shotMark {
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: #8dd3e5;
+}
+#shotHint {
+  margin-left: 10px;
+  font-size: 11px;
+  color: var(--accent);
+}
+@media (max-width: 410px) {
+  #tabs button {
+    font-size: 11px;
+  }
+  #shots .row {
+    gap: 6px;
+  }
+  #shots .shotActions button {
+    padding: 6px;
+    font-size: 11px;
+  }
+}

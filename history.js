@@ -131,6 +131,18 @@ const CinemaHistory = (() => {
       captions: !!captions,
       zh: !!zh,
       cues: clean,
+      ...(source.edit.shots != null
+        ? {
+            shots: (typeof module !== "undefined"
+              ? require("./cuts.js")
+              : CinemaCuts
+            ).validate(
+              source.edit.shots,
+              source.commits?.length,
+              source.commits?.some((c) => c.files?.length),
+            ),
+          }
+        : {}),
     };
   }
   function resolveTags(commits, tags) {

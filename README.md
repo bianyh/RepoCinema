@@ -24,6 +24,19 @@ Use **Space** for playback, **← →** to step through commits and the camera t
 
 **Want an animation for your README?** Choose **Export film → Save full history as GIF**. It samples the full edit into a silent loop of up to 12 seconds at 640 × 360 or 360 × 640. Works even when the browser has no video encoder. Check the title, captions and author names before publishing.
 
+## Cut between shots
+
+[Open the shot editor](https://bianyh.github.io/RepoCinema/?tour=shots). The middle shot follows the file map. Move its **End** slider, then step through the cut with the arrow keys. The two scenes meet on the same commit boundary even when the pace changes.
+
+1. In **Shots** choose a thumbnail or turn on **Use shots**. Select a commit in the timeline below and click **Split at #**. The selected commit starts the next shot.
+2. Set the scene, camera move and incoming transition. The first shot opens with the film. Use **Merge back** to remove the current boundary. Blue marks on the scrubber show cuts.
+3. **Script** lets you edit captions and choose film labels independently of the page language. Cues follow their commit positions. SRT uses the current shot timing and duration.
+4. **Save project JSON** preserves the active shots, text and settings. The browser player, video recorder, GIF encoder and MP4 renderer share the same clock. Explicit CLI `--scene` picks a single layout and overrides shots.
+
+The story takes 84% of the runtime between opening and credits. Make up to 12 shots, each at least 3% of that section. Picking a scene under **Visuals** pauses the custom sequence. Changing the history selection resets shots and script. Public links omit custom edits.
+
+[Download an editable 20-second example](https://bianyh.github.io/RepoCinema/examples/orbit.json) and drop it into the studio. The fictional history includes 168 commits, 13 contributors, four tagged releases and three shots. The same file is included at [examples/orbit.json](examples/orbit.json).
+
 ## Bring your own Git history
 
 ```sh

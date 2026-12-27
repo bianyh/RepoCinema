@@ -87,13 +87,165 @@ function demo() {
   }));
   return H.normalize({ repository: "nova / orbit", commits });
 }
+// Keep caption positions in commit time. Recompute screen timestamps after each cut.
+let shotList = [],
+  selectedShot = -1,
+  thumbnailsDirty = true,
+  editedText = false;
+const C = CinemaCuts;
+const filmChinese = () => $("filmLanguage").value === "zh";
+$("filmLanguage").onchange = () => {
+  stop();
+  if (!editedText) cards = H.storyboard(movie, seconds, filmChinese());
+  script();
+  frame();
+};
+const activeShots = () => ($("custom").checked ? shotList : null);
+const timedCards = () => C.cues(cards, activeShots(), movie.commits.length);
+const commitTime = (i) => C.position(activeShots(), i, movie.commits.length);
+function refreshShots() {
+  thumbnailsDirty = false;
+  const n = movie.commits.length;
+  $("shotScene").querySelector('[value="files"]').disabled =
+    !movie.files.length;
+  $("reel").innerHTML = shotList
+    .map((shot, id) => {
+      const { first, stop } = C.span(shotList, id, n);
+      const desc =
+        sceneNames[shot.scene] + " · #" + (first + 1) + " – #" + stop;
+      return `<button data-shot="${id}" title="${desc}" aria-label="${desc}"><canvas width="208" height="117" aria-hidden="true"></canvas>${id + 1} · ${sceneNames[shot.scene]}</button>`;
+    })
+    .join("");
+  for (const [id, shot] of shotList.entries()) {
+    const range = C.span(shotList, id, n);
+    Film.paint(
+      $("reel").children[id].firstElementChild,
+      movie,
+      { theme, layout: shot.scene, anonymous: true, shots: shotList },
+      C.time((range.left + range.right) / 2),
+    );
+  }
+}
+function syncShots(i, force = false) {
+  $("shotHint").hidden = !activeShots();
+  if ($("shots").hidden || !shotList.length) return;
+  const n = movie.commits.length;
+  const id = shotList.findLastIndex((s) => s.from <= i);
+  if (id < 0) return;
+  if (thumbnailsDirty) {
+    refreshShots();
+    force = true;
+  }
+  $("splitShot").disabled = !!recording || !C.split(shotList, i, n);
+  $("splitShot").textContent = t("Split at #", "分割于 #") + (i + 1);
+  if (!force && id === selectedShot) return;
+  selectedShot = id;
+  const shot = shotList[id],
+    { first, stop, left, right } = C.span(shotList, id, n);
+  for (const [k, b] of [...$("reel").children].entries()) {
+    b.classList.toggle("active", id === k);
+    b.setAttribute("aria-pressed", String(id === k));
+  }
+  const tile = $("reel").children[id];
+  const top =
+    tile.getBoundingClientRect().top - $("reel").getBoundingClientRect().top;
+  if (top < 0 || top + tile.offsetHeight > $("reel").clientHeight + 1)
+    $("reel").scrollTop += top;
+  $("shotStrip").innerHTML = shotList
+    .map(
+      (s, k) =>
+        `<i class="${k === id ? "active" : ""}" style="flex:${(shotList[k + 1]?.tick ?? C.TICKS) - s.tick}"></i>`,
+    )
+    .join("");
+  $("shotLabel").textContent =
+    `#${first + 1} – #${stop}   /   ${(C.time(left) * seconds).toFixed(2)} – ${(C.time(right) * seconds).toFixed(2)}s`;
+  $("shotScene").value = shot.scene;
+  $("motion").value = shot.motion;
+  $("transition").value = shot.enter;
+  $("joinShot").disabled = $("transition").disabled = !!recording || id === 0;
+  const editable = id === shotList.length - 1 ? id : id + 1;
+  $("cutTime").disabled = !!recording || !editable;
+  if (editable) {
+    const { min, max } = C.limits(shotList, editable);
+    const tick = shotList[editable].tick;
+    $("cutAt").textContent =
+      (editable === id ? t("Start ", "起点 ") : t("End ", "终点 ")) +
+      (C.time(tick) * seconds).toFixed(2) +
+      "s";
+    Object.assign($("cutTime"), { min, max, value: tick });
+    $("cutTime").setAttribute(
+      "aria-valuetext",
+      (C.time(tick) * seconds).toFixed(2) + "s",
+    );
+  } else {
+    $("cutAt").textContent = t("Split to retime", "分割后可调节");
+    $("cutTime").value = 0;
+  }
+}
+function commitShots(next, i, dirty = true) {
+  if (!next || recording) return;
+  stop();
+  const before = !!activeShots();
+  shotList = next;
+  $("custom").checked = true;
+  thumbnailsDirty ||= dirty;
+  if (!before) refreshVisuals();
+  selectedShot = -1;
+  ticks();
+  script();
+  seekCommit(i);
+}
+$("custom").onchange = () => {
+  stop();
+  refreshVisuals();
+  ticks();
+  script();
+  seekCommit(index);
+};
+$("reel").onclick = (e) => {
+  const b = e.target.closest("[data-shot]");
+  if (!b) return;
+  const { first, stop } = C.span(
+    shotList,
+    +b.dataset.shot,
+    movie.commits.length,
+  );
+  commitShots(shotList, Math.floor((first + stop - 1) / 2), false);
+};
+$("resetShots").onclick = () =>
+  commitShots(C.initial(movie.commits.length, !!movie.files.length), index);
+$("splitShot").onclick = () =>
+  commitShots(C.split(shotList, index, movie.commits.length), index);
+$("joinShot").onclick = () =>
+  commitShots(C.join(shotList, selectedShot), index);
+$("cutTime").oninput = (e) => {
+  const id =
+    selectedShot === shotList.length - 1 ? selectedShot : selectedShot + 1;
+  commitShots(C.move(shotList, id, +e.target.value), index, false);
+};
+for (const [id, key] of [
+  ["shotScene", "scene"],
+  ["motion", "motion"],
+  ["transition", "enter"],
+]) {
+  $(id).onchange = (e) =>
+    commitShots(
+      shotList.map((s, k) =>
+        k === selectedShot ? { ...s, [key]: e.target.value } : s,
+      ),
+      index,
+      key === "scene",
+    );
+}
+
 function config() {
-  const cue = cards.findLast((card) => card.start <= time);
+  const cue = timedCards().findLast((card) => card.start <= time);
   return {
     layout,
     theme,
+    shots: activeShots(),
     portrait: portrait(),
-    zh,
+    zh: filmChinese(),
     title: $("title").value.trim(),
     anonymous: anonymous(),
     caption: !anonymous() && $("captions").checked ? cue?.caption : "",
@@ -107,6 +259,11 @@ function size(height = 900) {
 }
 function frame() {
   const { i } = Film.paint(canvas, movie, config(), time);
+  if (
+    !$("shots").hidden &&
+    (i !== index || selectedShot < 0 || thumbnailsDirty)
+  )
+    syncShots(i);
   $("seek").value = Math.round(time * 10000);
   $("time").textContent = (time * seconds).toFixed(1) + " / " + seconds + "s";
   if (i !== index) {
@@ -129,7 +286,7 @@ function frame() {
     $("renderState").textContent =
       t("Rendering ", "正在渲染 ") + Math.round(time * 100) + "%";
   if (voice && running) {
-    const cue = cards.findLastIndex((c) => c.start <= time);
+    const cue = timedCards().findLastIndex((c) => c.start <= time);
     if (cue >= 0 && cue !== currentCue) {
       currentCue = cue;
       speechSynthesis.cancel();
@@ -141,10 +298,12 @@ function frame() {
   }
 }
 function refreshVisuals() {
+  thumbnailsDirty = true;
+  $("shotHint").hidden = !activeShots();
   $("layout").innerHTML = Object.entries(sceneNames)
     .map(
       ([key, title]) =>
-        `<button data-scene="${key}" class="${key === layout ? "active" : ""}" ${key === "files" && !movie.files.length ? "disabled" : ""}><canvas width="240" height="124" aria-hidden="true"></canvas>${title}</button>`,
+        `<button data-scene="${key}" class="${key === layout && !activeShots() ? "active" : ""}" ${key === "files" && !movie.files.length ? "disabled" : ""}><canvas width="240" height="124" aria-hidden="true"></canvas>${title}</button>`,
     )
     .join("");
   for (const b of $("layout").children) {
@@ -201,19 +360,30 @@ function historyList() {
     movie.commits[0].date.slice(0, 10) +
     " → " +
     movie.commits.at(-1).date.slice(0, 10);
+  ticks();
+  index = -1;
+}
+function ticks() {
+  const count = movie.commits.length,
+    sample = Math.min(count, 128);
   $("ticks").innerHTML =
     Array.from(
       { length: Math.min(movie.commits.length, 128) },
       (_, k) =>
-        `<i style="left:${H.position(k, Math.min(movie.commits.length, 128)) * 100}%"></i>`,
+        `<i style="left:${commitTime(Math.floor((k * count) / sample)) * 100}%"></i>`,
     ).join("") +
     movie.tags
       .map(
         (tag) =>
-          `<i class="mark" style="left:${H.position(tag.i, movie.commits.length) * 100}%"></i>`,
+          `<i class="mark" style="left:${commitTime(tag.i) * 100}%"></i>`,
+      )
+      .join("") +
+    (activeShots() || [])
+      .slice(1)
+      .map(
+        (s) => `<i class="shotMark" style="left:${C.time(s.tick) * 100}%"></i>`,
       )
       .join("");
-  index = -1;
 }
 function script() {
   $("storyTip").textContent = anonymous()
@@ -222,8 +392,8 @@ function script() {
         "隐藏名称时将关闭字幕和旁白。",
       )
     : t(
-        "Edit the generated cues. Applying a cut or changing duration resets them.",
-        "可修改自动生成的字幕。更改时长或重新剪辑会重置字幕。",
+        "Cues follow the shot timing. Applying history filters resets the script.",
+        "字幕随分镜切点同步调整。重新筛选历史会重置字幕。",
       );
   $("captions").disabled =
     $("speech").disabled =
@@ -231,10 +401,10 @@ function script() {
       anonymous();
   $("cards").innerHTML = anonymous()
     ? ""
-    : cards
+    : timedCards()
         .map(
           (card, i) =>
-            `<button class="bare mini" data-cue="${i}">▶ ${(card.start * seconds).toFixed(1)}s</button><textarea maxlength="220" data-edit="${i}" aria-label="Caption ${i + 1}" rows="3">${esc(card.caption)}</textarea>`,
+            `<button class="bare mini" data-cue="${i}">▶ ${(card.start * seconds).toFixed(1)}s</button><textarea maxlength="300" data-edit="${i}" aria-label="Caption ${i + 1}" rows="3">${esc(card.caption)}</textarea>`,
         )
         .join("");
 }
@@ -243,6 +413,10 @@ function apply(filters = {}, progress = 0) {
   stop();
   selectedFilters = filters;
   movie = next;
+  selectedShot = -1;
+  shotList = C.initial(movie.commits.length, !!movie.files.length);
+  $("custom").checked = false;
+  editedText = false;
   time = progress;
   if (layout === "files" && !movie.files.length) layout = "orbit";
   if (layout === "city" && movie.authors.length > 49)
@@ -252,7 +426,7 @@ function apply(filters = {}, progress = 0) {
         "城市显示最早出现的 49 位贡献者。",
       ),
     );
-  cards = H.storyboard(movie, seconds, zh);
+  cards = H.storyboard(movie, seconds, filmChinese());
   refreshVisuals();
   historyList();
   script();
@@ -260,6 +434,7 @@ function apply(filters = {}, progress = 0) {
 }
 function load(next, kind, progress = 0) {
   data = next;
+  $("filmLanguage").value = zh ? "zh" : "en";
   origin = kind;
   $("title").value = "";
   $("filter").reset();
@@ -317,7 +492,7 @@ function seek(t) {
 }
 function seekCommit(i) {
   stop();
-  seek(H.position(clamp(i, 0, movie.commits.length - 1), movie.commits.length));
+  seek(commitTime(clamp(i, 0, movie.commits.length - 1)));
 }
 $("play").onclick = play;
 $("seek").oninput = (e) => seek(+e.target.value / 10000);
@@ -335,12 +510,14 @@ $("tabs").onclick = (e) => {
     b.classList.toggle("active", active);
     $(b.dataset.tab).hidden = !active;
   }
+  if (tab === "shots") syncShots(index, true);
 };
 $("title").oninput = frame;
 $("duration").onchange = (e) => {
   stop();
   seconds = +e.target.value;
-  cards = H.storyboard(movie, seconds, zh);
+  if (!editedText) cards = H.storyboard(movie, seconds, filmChinese());
+  syncShots(index, true);
   script();
   frame();
 };
@@ -369,9 +546,16 @@ $("themes").onclick = (e) => {
 $("layout").onclick = (e) => {
   const b = e.target.closest("[data-scene]");
   if (!b) return;
+  const previous = index;
+  const custom = !!activeShots();
   layout = b.dataset.scene;
+  $("custom").checked = false;
   refreshVisuals();
-  frame();
+  if (custom) {
+    ticks();
+    script();
+    seekCommit(previous);
+  } else frame();
   if (layout === "files")
     say(
       t(
@@ -409,6 +593,7 @@ $("clear").onclick = () => {
 };
 $("cards").oninput = (e) => {
   if (e.target.dataset.edit != null) {
+    editedText = true;
     cards[+e.target.dataset.edit].caption = e.target.value;
     frame();
   }
@@ -416,13 +601,15 @@ $("cards").oninput = (e) => {
 $("cards").onclick = (e) => {
   if (e.target.dataset.cue != null) {
     stop();
-    seek(cards[+e.target.dataset.cue].start);
+    seek(timedCards()[+e.target.dataset.cue].start);
   }
 };
 $("captions").onchange = frame;
 $("srt").onclick = () =>
   save(
-    new Blob([H.subtitles(cards, seconds)], { type: "application/x-subrip" }),
+    new Blob([H.subtitles(timedCards(), seconds)], {
+      type: "application/x-subrip",
+    }),
     "captions.srt",
   );
 $("speech").onclick = () => {
@@ -433,7 +620,7 @@ $("speech").onclick = () => {
   stop();
   const voices =
     window.speechSynthesis?.getVoices?.().filter((v) => v.localService) || [];
-  voice = voices.find((v) => v.lang.startsWith(zh ? "zh" : "en"));
+  voice = voices.find((v) => v.lang.startsWith(filmChinese() ? "zh" : "en"));
   if (!voice)
     return toast(
       t(
@@ -563,8 +750,8 @@ $("link").onclick = () => {
   if (
     confirm(
       t(
-        "Copy a link containing the public repository name and visual settings? It reloads the latest commits without filters, custom text or file detail.",
-        "复制带公开仓库名和画面设置的链接？链接将重新读取最新提交，不包含筛选、自定义文字或文件详情。",
+        "Copy a link containing the public repository name and visual settings? It reloads the latest commits without filters, shots, custom text or file detail.",
+        "复制带公开仓库名和画面设置的链接？链接将重新读取最新提交，不包含筛选、分镜、自定义文字或文件详情。",
       ),
     )
   )
@@ -605,7 +792,16 @@ async function local(files) {
     load(next, "local", 0.6);
     if (edit) {
       $("title").value = edit.title;
+      $("filmLanguage").value = edit.zh ? "zh" : "en";
       cards = edit.cues;
+      editedText = true;
+      if (edit.shots) {
+        shotList = edit.shots;
+        selectedShot = -1;
+        $("custom").checked = true;
+        refreshVisuals();
+        historyList();
+      }
       script();
       frame();
     }
@@ -693,6 +889,7 @@ function clean(record) {
   record.stream?.getTracks().forEach((track) => track.stop());
   recording = null;
   lock(false);
+  syncShots(index, true);
   $("recording").hidden = true;
   size();
   frame();
@@ -795,6 +992,10 @@ guide(
   ],
 );
 load(demo(), "demo", 0.64);
+if (params.get("tour") === "shots" && !params.get("repo")) {
+  document.querySelector('[data-tab="shots"]').click();
+  $("reel").children[1]?.click();
+}
 document.fonts.ready.then(() => {
   refreshVisuals();
   frame();
@@ -817,7 +1018,7 @@ $("gif").onclick = async () => {
   $("output").close();
   const settings = config(),
     film = movie,
-    cues = cards.map((c) => ({ ...c }));
+    cues = timedCards().map((c) => ({ ...c }));
   const captioned = $("captions").checked && !settings.anonymous;
   const duration = Math.min(12, seconds);
   await animatedGif({

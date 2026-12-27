@@ -32,6 +32,7 @@ async function main([file, destination, ...flags]) {
     title: option("title", edit?.title || ""),
     captions: flags.includes("--captions") || edit?.captions,
     cues: edit?.cues,
+    shots: flags.some((f) => f.startsWith("--scene=")) ? null : edit?.shots,
     zh: flags.includes("--zh") || edit?.zh,
     seconds,
     height: flags.includes("--hd") ? 720 : 1080,
@@ -56,8 +57,11 @@ async function main([file, destination, ...flags]) {
       async ({ raw, opts }) => {
         await document.fonts.ready;
         const movie = CinemaHistory.index(raw);
-        const cues =
-          opts.cues || CinemaHistory.storyboard(movie, opts.seconds, opts.zh);
+        const cues = CinemaCuts.cues(
+          opts.cues || CinemaHistory.storyboard(movie, opts.seconds, opts.zh),
+          opts.shots,
+          movie.commits.length,
+        );
         const frame = document.createElement("canvas");
         const long = Math.round((opts.height * 16) / 9);
         frame.height = opts.portrait ? long : opts.height;

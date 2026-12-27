@@ -29,6 +29,7 @@
     <link rel="stylesheet" href="base.css" />
     <link rel="stylesheet" href="style.css" />
     <link rel="preload" as="script" href="history.js" />
+    <link rel="preload" as="script" href="cuts.js" />
     <link rel="preload" as="script" href="film.js" />
     <link rel="preload" as="script" href="api.js" />
     <link rel="preload" as="script" href="app.js" />
@@ -164,6 +165,7 @@
           <div class="segment" id="tabs">
             <button class="active" data-tab="design" data-zh="画面">
               Visuals</button
+            ><button data-tab="shots" data-zh="分镜">Shots</button
             ><button data-tab="range" data-zh="范围">History</button
             ><button data-tab="story" data-zh="字幕">Script</button>
           </div>
@@ -177,7 +179,10 @@
                 data-ph="默认仓库名"
             /></label>
             <div>
-              <label data-zh="场景">Scene</label>
+              <label data-zh="场景">Scene</label
+              ><small hidden id="shotHint" data-zh="使用分镜中"
+                >Shots active</small
+              >
               <div class="scenes" id="layout"></div>
             </div>
             <div>
@@ -209,6 +214,76 @@
               ></label
             >
           </div>
+          <div id="shots" class="stack" hidden>
+            <div class="row">
+              <label class="grow"
+                ><input type="checkbox" id="custom" />
+                <span data-zh="使用分镜">Use shots</span></label
+              >
+              <button class="mini bare" id="resetShots" data-zh="还原预设">
+                Reset shots
+              </button>
+            </div>
+            <div>
+              <div id="reel" class="scroll" aria-label="Shots"></div>
+              <div id="shotStrip" aria-hidden="true"></div>
+              <div id="shotLabel" class="mono"></div>
+            </div>
+            <div class="row">
+              <label class="grow"
+                ><span data-zh="镜头场景">Scene</span>
+                <select id="shotScene">
+                  <option value="orbit" data-zh="轨道">Orbit</option>
+                  <option value="files" data-zh="文件星图">File map</option>
+                  <option value="city" data-zh="城市">City</option>
+                </select>
+              </label>
+              <label class="grow"
+                ><span data-zh="运镜">Camera</span>
+                <select id="motion">
+                  <option value="still" data-zh="固定">Steady</option>
+                  <option value="push" data-zh="推进">Push in</option>
+                  <option value="pull" data-zh="拉远">Pull back</option>
+                  <option value="drift" data-zh="平移">Pan</option>
+                </select>
+              </label>
+            </div>
+            <div class="row">
+              <label class="grow"
+                ><span data-zh="转场效果">Transition in</span>
+                <select id="transition">
+                  <option value="cut" data-zh="直切">Cut</option>
+                  <option value="fade" data-zh="淡入淡出">Fade</option>
+                  <option value="wipe" data-zh="划像">Wipe</option>
+                </select>
+              </label>
+              <label class="grow"
+                ><span id="cutAt"></span>
+                <input
+                  type="range"
+                  aria-labelledby="cutAt"
+                  id="cutTime"
+                  step="1"
+                  min="0"
+                  max="10000"
+                />
+              </label>
+            </div>
+            <div class="row shotActions">
+              <button id="splitShot" class="mini grow">Split</button>
+              <button id="joinShot" class="mini" data-zh="合并前一段">
+                Merge back
+              </button>
+            </div>
+            <p
+              data-zh="从下方选一条提交再分割，最多 12 段。调整切点会同步移动字幕。切换场景可暂停使用分镜，重新筛选历史会重置分镜。"
+            >
+              Pick a commit below and split into up to 12 shots. Captions move
+              with the cut. Picking a global scene pauses shots. Filtering
+              resets them.
+            </p>
+          </div>
+
           <div id="range" class="stack" hidden>
             <form class="stack" id="filter">
               <div class="row">
@@ -255,6 +330,13 @@
             >
           </div>
           <div id="story" class="stack" hidden>
+            <label class="row"
+              ><span data-zh="片内标注">Film labels</span
+              ><select id="filmLanguage" class="grow">
+                <option value="en">English</option>
+                <option value="zh">简体中文</option>
+              </select></label
+            >
             <label class="row"
               ><input type="checkbox" id="captions" /><span
                 data-zh="在影片中显示字幕"
@@ -387,7 +469,7 @@
     </div>
     <script
       src="ui.js"
-      data-files="history.js film.js api.js vendor/gifenc.js gif.js app.js"
+      data-files="history.js cuts.js film.js api.js vendor/gifenc.js gif.js app.js"
     ></script>
   </body>
 </html>

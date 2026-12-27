@@ -66,7 +66,9 @@ const Film = (() => {
     c.globalAlpha = 1;
     c.globalCompositeOperation = "source-over";
     const n = movie.commits.length,
-      i = CinemaHistory.at(t, n),
+      timing = settings.shots ? CinemaCuts.locate(settings.shots, t, n) : null,
+      shot = timing && settings.shots[timing.shot],
+      i = timing?.index ?? CinemaHistory.at(t, n),
       commit = movie.commits[i],
       frame = movie.frames[i];
     const label = (en, cn) => (zh ? cn : en);
@@ -339,8 +341,9 @@ const Film = (() => {
         }
       }
     }
-    const scene =
-      layout === "director"
+    const scene = shot
+      ? shot.scene
+      : layout === "director"
         ? t < 0.4
           ? "orbit"
           : t < 0.71 && movie.files.length
@@ -351,15 +354,55 @@ const Film = (() => {
       closing = smooth((t - 0.915) / 0.05),
       curtain = Math.max(opening, closing);
     c.save();
-    c.translate(sunX, sunY);
+    const phase = timing ? smooth(timing.local) : 0;
+    const pan =
+      shot?.motion === "drift" ? (phase - 0.5) * (portrait ? 76 : 140) : 0;
+    c.translate(sunX + pan, sunY);
+    const lens =
+      shot?.motion === "push"
+        ? 0.86 + 0.29 * phase
+        : shot?.motion === "pull"
+          ? 1.15 - 0.29 * phase
+          : 1;
     const scale =
-      (portrait ? 0.79 : 0.97) * (1 + t * 0.055) * (1 - 0.12 * curtain);
+      lens *
+      (portrait ? 0.79 : 0.97) *
+      (shot ? 1 : 1 + t * 0.055) *
+      (1 - 0.12 * curtain);
     c.scale(scale, scale);
     if (scene === "files" && movie.files.length) constellation();
     else if (scene === "city") towers();
     else orbit();
     c.restore();
-    if (layout === "director") {
+    if (shot) {
+      for (let j = 1; j < settings.shots.length; j++) {
+        const s = settings.shots[j];
+        if (s.enter === "cut") continue;
+        const edge = CinemaCuts.time(s.tick);
+        const width = Math.min(
+          0.016,
+          (CinemaCuts.BODY * 0.46 * (s.tick - settings.shots[j - 1].tick)) /
+            CinemaCuts.TICKS,
+          (CinemaCuts.BODY *
+            0.46 *
+            ((settings.shots[j + 1]?.tick ?? CinemaCuts.TICKS) - s.tick)) /
+            CinemaCuts.TICKS,
+        );
+        const distance = (t - edge) / width;
+        if (Math.abs(distance) >= 1) continue;
+        c.save();
+        if (s.enter === "fade") {
+          c.globalAlpha = (1 - smooth(Math.abs(distance))) * 0.93;
+          rect(0, 0, w, h, p[0]);
+        } else {
+          const x = distance < 0 ? w * smooth(-distance) : 0;
+          const reach = distance < 0 ? w : w * (1 - smooth(distance));
+          rect(x, 0, reach - x, h, p[0]);
+          rect(distance < 0 ? x : reach, 0, 5, h, p[1]);
+        }
+        c.restore();
+      }
+    } else if (layout === "director") {
       for (const cut of movie.files.length ? [0.4, 0.71] : [0.4]) {
         const mix = 1 - smooth(Math.abs(t - cut) / 0.018);
         if (mix > 0.01) {
