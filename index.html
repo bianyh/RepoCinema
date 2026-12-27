@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  /><meta
+    name="description"
+    content="Turn a public GitHub commit history into a short film."
+  /><title>RepoCinema</title
+  ><link rel="stylesheet" href="style.css" />
+  <main>
+    <header>
+      <svg
+        width="32"
+        height="32"
+        viewBox="0 0 32 32"
+        stroke="currentColor"
+        fill="none"
+        stroke-width="2.6"
+      >
+        <path d="M2 8H30V26H2ZM12 13L20 17L12 21ZM3 4H29" /></svg
+      ><strong>RepoCinema</strong><small> / &nbsp; History studio</small
+      ><span class="grow"></span
+      ><a
+        class="mono"
+        href="https://github.com/bianyh/RepoCinema"
+        target="_blank"
+        rel="noreferrer"
+        >GitHub ↗</a
+      >
+    </header>
+    <div class="tools">
+      <div class="grow">
+        <div id="mode" class="tag">Demo reel</div>
+        <h1>Commit to film</h1>
+      </div>
+      <form id="form">
+        <input
+          required
+          id="repo"
+          aria-label="Repository"
+          placeholder="owner/repository"
+        /><button class="cta">Load history ↗</button>
+      </form>
+    </div>
+    <section class="box">
+      <canvas width="1440" height="810" id="film"></canvas>
+      <div class="row pad">
+        <button class="cta" id="play">▶ Play</button
+        ><input
+          class="grow"
+          type="range"
+          min="0"
+          max="1000"
+          id="seek"
+          aria-label="Seek"
+        /><small id="clock"></small><button id="record">Export WebM ↓</button>
+      </div>
+    </section>
+    <footer>
+      <span role="status" id="notice"></span
+      ><span>Public GitHub API · v0.1.0</span>
+    </footer>
+  </main>
+  <script src="app.js"></script>
+</html>
