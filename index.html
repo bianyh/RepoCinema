@@ -35,6 +35,8 @@
     <link rel="preload" as="script" href="app.js" />
     <link rel="preload" as="script" href="vendor/gifenc.js" />
     <link rel="preload" as="script" href="gif.js" />
+    <link rel="preload" as="script" href="vendor/mediabunny.js" />
+    <link rel="preload" as="script" href="export-mp4.js" />
   </head>
   <body style="--accent: #ffae69; --bg: #121013" class="dark">
     <a href="#main" class="skip" data-zh="跳到内容">Skip to content</a>
@@ -399,17 +401,32 @@
             <option value="720">HD · 720p</option>
             <option value="1080">Full HD · 1080p</option>
           </select>
-          <select id="format" aria-label="Video format"></select>
-          <p data-zh="录制时保持标签页可见。视频无声，试听旁白不会写入视频。">
-            Keep this tab visible during capture. Exports are silent. Voice
-            preview is separate.
-          </p>
+          <div class="exactExport">
+            <button class="cta" id="renderMp4" hidden disabled>
+              <i data-icon="film"></i
+              ><span data-zh="逐帧渲染 MP4 · 30 fps">Render MP4 · 30 fps</span>
+            </button>
+            <small id="mp4Note" role="status" hidden></small>
+          </div>
+          <div class="row liveFormat">
+            <select
+              class="grow"
+              id="format"
+              aria-label="Live video format"
+            ></select>
+            <button id="record">
+              <i data-icon="camera"></i
+              ><span data-zh="实时录制">Record live</span>
+            </button>
+          </div>
           <button id="gif" data-zh="导出完整历史动图 · 最多 12 秒">
             Save full history as GIF · up to 12 s
           </button>
-          <button class="cta" id="record">
-            <i data-icon="film"></i><span data-zh="开始录制">Start export</span>
-          </button>
+          <small
+            data-zh="实时录制时请保持标签页可见。视频无声，试听旁白不会写入视频。"
+            >Keep this tab visible for live recording. Exports are silent. Voice
+            preview is separate.</small
+          >
         </div>
       </dialog>
     </main>
@@ -469,7 +486,7 @@
     </div>
     <script
       src="ui.js"
-      data-files="history.js cuts.js film.js api.js vendor/gifenc.js gif.js app.js"
+      data-files="history.js cuts.js film.js api.js vendor/gifenc.js gif.js vendor/mediabunny.js export-mp4.js app.js"
     ></script>
   </body>
 </html>

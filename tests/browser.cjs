@@ -190,6 +190,35 @@ check(async (p, download) => {
   await p.click("[data-tab=design]");
   await p.selectOption("#duration", "10");
   await p.click("#export");
+  if (await p.evaluate(() => FrameExport.available())) {
+    await p.waitForFunction(
+      () => !$("mp4Note").textContent.includes("Checking"),
+    );
+    if (await p.isEnabled("#renderMp4")) {
+      const position = await p.inputValue("#seek");
+      await p.click("#renderMp4");
+      await p.waitForSelector("#recording:not([hidden])");
+      await p.click("#cancel");
+      await p.waitForSelector("#recording[hidden]", { state: "attached" });
+      assert.equal(await p.inputValue("#seek"), position);
+      if (process.env.MP4_FILE) {
+        p.setDefaultTimeout(90000);
+        await p.click("#export");
+        const film = await download("#renderMp4");
+        assert.equal(film.subarray(4, 8).toString(), "ftyp");
+        assert.ok(film.includes("avc1"));
+        const samples = film.indexOf("stsz");
+        assert.ok(samples > 0);
+        assert.equal(film.readUInt32BE(samples + 12), 300);
+        assert.equal(await p.inputValue("#seek"), position);
+        require("node:fs").writeFileSync(process.env.MP4_FILE, film);
+        p.setDefaultTimeout(20000);
+      }
+      await p.click("#export");
+    } else if (process.env.MP4_FILE)
+      assert.fail("No H.264 encoder for MP4_FILE");
+  } else if (process.env.MP4_FILE)
+    assert.fail("WebCodecs required for MP4_FILE");
   if (await p.isEnabled("#record")) {
     await p.click("#record");
     await p.waitForSelector("#recording:not([hidden])");
@@ -203,7 +232,7 @@ check(async (p, download) => {
       require("node:fs").writeFileSync(process.env.MOVIE_FILE, video);
     }
   } else {
-    assert.match(await p.innerText("#outputInfo"), /GIF/);
+    assert.ok(await p.isVisible("#gif"));
     await p.keyboard.press("Escape");
   }
   await p.click("#export");

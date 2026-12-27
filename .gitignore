@@ -10,3 +10,4 @@ history.json
 repocinema-project*.json
 *.webm
 *.mp4
+/RepoCinema.html

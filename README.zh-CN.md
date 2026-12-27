@@ -11,7 +11,9 @@
 1. [打开工作台](https://bianyh.github.io/RepoCinema/?lang=zh)，输入公开仓库，如 `octocat/Hello-World`，也可导入本地 Git 历史。
 2. 在 **范围** 中筛选日期、作者或关键词，调整色调、片名、横竖屏和时长。
 3. 在 **字幕** 中编辑自动生成的文案，保存 SRT 或直接写进画面。有本地语音时可以试听旁白。
-4. 点击 **导出影片**，实时录制时请保持标签页可见。也可保存项目 JSON，用命令行逐帧渲染。
+4. 点击 **导出影片**，选择 **逐帧渲染 MP4**。本机可编码 H.264 时，可输出每秒 30 帧的 720p 或 1080p 横屏或竖屏影片。导出前会核对每帧的时间位置。
+
+逐帧渲染时视频在内存中生成。如果导出失败，先试 720p。选择 **实时录制** 时请保持标签页可见。也可用 GIF 或保存项目 JSON，用命令行渲染 MP4。所有视频都是无声的，试听旁白不会写入影片。
 
 | 场景 | 画面含义 |
 | --- | --- |
@@ -52,10 +54,10 @@ node tools/history.cjs /path/to/your/repo 1000 > history.json
 
 ## 本地运行
 
-示例无需构建、注册或提供 API Key。下载上方 ZIP，解压后在项目目录中用单独端口启动本地服务。
+解压 ZIP 后在项目目录中运行内置启动器，需要 Node.js 22 或更新版本。它只在本机回环地址提供应用文件，无需安装 npm 依赖。 也可以运行 `node tools/portable.cjs` 生成独立的 `RepoCinema.html`，双击即可使用。内置演示和本地导入支持离线运行。 读取 GitHub 公开数据需要联网。
 
 ```sh
-python3 -m http.server 8081 --bind 127.0.0.1
+node tools/serve.cjs
 ```
 
 访问 [127.0.0.1:8081](http://127.0.0.1:8081/?lang=zh). 按 **?** 查看帮助，顶部可以切换中英文。
@@ -83,8 +85,17 @@ CHROME=/path/to/chromium node tests/browser.cjs
 
 欢迎提交可复现的问题。请提供虚构的最小示例、浏览器版本和预期行为，避免将真实私密文件上传到 Issue 或 PR。
 
+在支持 H.264 编码的浏览器上，设置 `MP4_FILE=/tmp/test.mp4` 可额外渲染十秒样片，并验证容器内含 300 个视频样本。预打包的视频组件无需安装依赖。维护者可用下面的命令重新构建。
+
+```sh
+npm install --no-save --package-lock=false esbuild@0.28.2 mediabunny@1.66.8
+node tools/build-mp4.cjs
+```
+
 ## 许可证
 
 [MIT](LICENSE) · 通过 Fontsource 获取的本地字体 · [jetbrains-mono](assets/jetbrains-mono-LICENSE.txt) · [lora](assets/lora-LICENSE.txt) · [manrope](assets/manrope-LICENSE.txt)
 
 [gifenc 1.0.3](vendor/gifenc-LICENSE.txt) · [Source](https://github.com/mattdesl/gifenc)
+
+[Mediabunny 1.66.8 · MPL-2.0](vendor/mediabunny-LICENSE.txt) · [Source package](https://registry.npmjs.org/mediabunny/-/mediabunny-1.66.8.tgz) · [CanvasSource](https://mediabunny.dev/guide/media-sources)

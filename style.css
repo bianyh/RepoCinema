@@ -531,3 +531,29 @@ dialog pre {
     font-size: 11px;
   }
 }
+
+.exactExport {
+  display: grid;
+  gap: 8px;
+}
+#output .liveFormat:has(#record[hidden]),
+#output .exactExport:has(#mp4Note[hidden]) {
+  display: none;
+}
+#output .liveFormat #format {
+  min-width: 150px;
+}
+#output button {
+  justify-content: center;
+}
+#output .stack {
+  gap: 14px;
+}
+#output #resolution {
+  width: 100%;
+}
+@media (max-width: 400px) {
+  #output .liveFormat button {
+    width: 100%;
+  }
+}

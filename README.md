@@ -11,7 +11,9 @@
 1. [Open the studio](https://bianyh.github.io/RepoCinema/). Enter a public repository such as `octocat/Hello-World`, or use the local exporter below.
 2. Select a date range, contributor or search term in **History**. Choose a color grade, title, aspect ratio and duration.
 3. Review **Script** to edit generated captions. Save an SRT, burn captions into the film or preview them with an on-device voice when available.
-4. Click **Export film**. Leave the tab visible during real-time capture. Or save the project JSON and render it frame by frame in the terminal.
+4. Select **Export film → Render MP4**. When the local browser can encode H.264, it produces 720p or 1080p video in landscape or portrait at 30 fps. The exporter checks for a packet at every expected frame time.
+
+Rendering keeps the output in memory. Try 720p on constrained devices. **Record live** captures in real time while the tab is visible. You can also export a GIF or save project JSON and render it from the terminal. All video exports are silent. The voice preview is separate.
 
 | Scene | What you see |
 | --- | --- |
@@ -52,10 +54,10 @@ Public imports fetch the latest 100, 300 or 500 commits and up to 100 tags from 
 
 ## Run locally
 
-The demo needs no build, account or API key. For local use, download the ZIP above, extract it, and serve the project directory on its own port.
+Extract the ZIP and run the built-in local server from the project directory with Node.js 22+. It serves only app files on loopback and requires no npm install. You can also generate a self-contained `RepoCinema.html` with `node tools/portable.cjs` and open it directly. The demo and local imports work offline. Public GitHub imports need a connection.
 
 ```sh
-python3 -m http.server 8081 --bind 127.0.0.1
+node tools/serve.cjs
 ```
 
 Open [127.0.0.1:8081](http://127.0.0.1:8081/). Press **?** for help. Switch between English and Chinese in the header.
@@ -83,8 +85,17 @@ CHROME=/path/to/chromium node tests/browser.cjs
 
 When reporting a bug, include a minimal example with fictional data, browser version and expected behavior. Please keep private files out of issues and pull requests.
 
+Set `MP4_FILE=/tmp/test.mp4` in a browser with H.264 support to render a ten-second test film and check its 300 MP4 samples. The included media bundle is ready to use. Maintainers can rebuild it with the following commands.
+
+```sh
+npm install --no-save --package-lock=false esbuild@0.28.2 mediabunny@1.66.8
+node tools/build-mp4.cjs
+```
+
 ## License
 
 [MIT](LICENSE) · Self-hosted fonts distributed via Fontsource · [jetbrains-mono](assets/jetbrains-mono-LICENSE.txt) · [lora](assets/lora-LICENSE.txt) · [manrope](assets/manrope-LICENSE.txt)
 
 [gifenc 1.0.3](vendor/gifenc-LICENSE.txt) · [Source](https://github.com/mattdesl/gifenc)
+
+[Mediabunny 1.66.8 · MPL-2.0](vendor/mediabunny-LICENSE.txt) · [Source package](https://registry.npmjs.org/mediabunny/-/mediabunny-1.66.8.tgz) · [CanvasSource](https://mediabunny.dev/guide/media-sources)

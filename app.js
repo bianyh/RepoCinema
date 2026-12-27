@@ -471,7 +471,7 @@ function step(now) {
   frame();
   if (time === 1) {
     stop();
-    if (recording && recording.rec.state === "recording") recording.rec.stop();
+    if (recording && recording.rec?.state === "recording") recording.rec.stop();
   } else frameId = requestAnimationFrame(step);
 }
 function play() {
@@ -855,7 +855,13 @@ const formats = [
   "video/webm;codecs=vp8",
   "video/mp4;codecs=avc1.42001f",
   "video/mp4",
-].filter((type) => window.MediaRecorder?.isTypeSupported(type));
+]
+  .filter((type) => window.MediaRecorder?.isTypeSupported(type))
+  .filter(
+    (type, i, all) =>
+      type !== "video/mp4" ||
+      !all.some((other) => other.startsWith("video/mp4;")),
+  );
 $("export").onclick = () => {
   stop();
   $("format").innerHTML = formats
@@ -865,24 +871,104 @@ $("export").onclick = () => {
     )
     .join("");
   $("record").disabled = !formats.length || !canvas.captureStream;
-  $("format").hidden =
-    $("resolution").hidden =
-    $("record").hidden =
-      $("record").disabled;
-  $("outputInfo").textContent = $("record").disabled
-    ? t(
-        "Choose GIF here or render an MP4 with the command-line tool.",
-        "可直接导出 GIF，或使用命令行渲染 MP4。",
-      )
-    : seconds +
-      t(" seconds · ", " 秒 · ") +
-      (portrait() ? "9:16" : "16:9") +
-      " · " +
-      (anonymous()
-        ? t("Masked · review title", "已隐藏名称，请检查标题")
-        : t("Includes visible commit metadata.", "包含可见的提交元数据。"));
+  $("format").hidden = $("record").hidden = $("record").disabled;
+  $("resolution").hidden = $("record").disabled && !FrameExport.available();
+  $("outputInfo").textContent =
+    $("record").disabled && !FrameExport.available()
+      ? t(
+          "Choose GIF here or render an MP4 with the command-line tool.",
+          "可直接导出 GIF，或使用命令行渲染 MP4。",
+        )
+      : seconds +
+        t(" seconds · ", " 秒 · ") +
+        (portrait() ? "9:16" : "16:9") +
+        " · " +
+        (anonymous()
+          ? t("Masked · review title", "已隐藏名称，请检查标题")
+          : t("Includes visible commit metadata.", "包含可见的提交元数据。"));
   $("output").showModal();
+  checkMp4();
 };
+let probe = 0;
+async function checkMp4() {
+  const epoch = ++probe;
+  const el = $("renderMp4");
+  el.hidden = $("mp4Note").hidden = !FrameExport.available();
+  if (el.hidden) return;
+  el.disabled = true;
+  $("mp4Note").textContent = t(
+    "Checking the local H.264 encoder…",
+    "正在检查本机 H.264 编码能力…",
+  );
+  const short = +$("resolution").value,
+    long = Math.round((short * 16) / 9);
+  const ok = await FrameExport.supports(
+    portrait() ? short : long,
+    portrait() ? long : short,
+  );
+  if (epoch !== probe || !$("output").open || recording) return;
+  el.disabled = !ok;
+  el.hidden = !ok;
+  $("mp4Note").textContent = ok
+    ? t(
+        `${FrameExport.rate * seconds} frames · Render time depends on your device.`,
+        `${FrameExport.rate * seconds} 帧 · 渲染用时取决于本机性能。`,
+      )
+    : t(
+        "This browser cannot encode H.264 at this size. Try HD, GIF or the CLI.",
+        "本机无法以此尺寸逐帧编码 H.264，请尝试 720p、GIF 或命令行。",
+      );
+}
+$("resolution").onchange = checkMp4;
+$("renderMp4").onclick = async () => {
+  if (recording) return;
+  stop();
+  $("output").close();
+  const at = time;
+  const record = { canceled: false, exact: true };
+  recording = record;
+  lock(true);
+  $("renderState").textContent = t("Preparing MP4…", "正在准备 MP4…");
+  $("recording").hidden = false;
+  try {
+    await document.fonts.ready;
+    size(+$("resolution").value);
+    const settings = config(),
+      cues = timedCards(),
+      film = movie;
+    const captions = $("captions").checked && !settings.anonymous;
+    const blob = await FrameExport.encode(
+      canvas,
+      seconds,
+      (progress, i, n) => {
+        const caption = captions
+          ? cues.findLast((c) => c.start <= progress)?.caption || ""
+          : "";
+        Film.paint(canvas, film, { ...settings, caption }, progress);
+        $("renderState").textContent =
+          `MP4 · ${i + 1} / ${n} · ${Math.round(progress * 100)}%`;
+      },
+      () => record.canceled,
+    );
+    if (blob && !record.canceled) {
+      save(blob, "repocinema.mp4");
+      say(t("MP4 exported at 30 fps.", "已导出每秒 30 帧的 MP4。"));
+    } else say(t("MP4 export canceled.", "已取消 MP4 导出。"));
+  } catch {
+    const message = record.canceled
+      ? t("MP4 export canceled.", "已取消 MP4 导出。")
+      : t(
+          "MP4 encoding failed. Try 720p, live capture, GIF or the CLI.",
+          "MP4 编码失败。请试用 720p、实时录制、GIF 或命令行。",
+        );
+    toast(message);
+    say(message);
+  } finally {
+    time = at;
+    clean(record);
+  }
+};
+
 function clean(record) {
   cancelAnimationFrame(frameId);
   stop();
@@ -901,6 +987,7 @@ $("record").onclick = async () => {
     recording = record;
     lock(true);
     $("recording").hidden = false;
+    $("renderState").textContent = t("Preparing capture…", "正在准备录制…");
     await document.fonts.ready;
     if (record.canceled) {
       clean(record);
@@ -957,7 +1044,7 @@ function cancel() {
 }
 $("cancel").onclick = cancel;
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden && recording) cancel();
+  if (document.hidden && recording && !recording.exact) cancel();
 });
 document.addEventListener("keydown", (e) => {
   if (typing(e) || recording || e.target.tagName === "BUTTON") return;
